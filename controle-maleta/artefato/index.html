@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#7c3aed">
+<title>Minha Maleta</title>
+<meta name="claude:search" content="Aplicativo de controle de vendas para revendedora de joias com maleta. Cadastre os produtos, registre vendas, acompanhe fiados a receber, estoque restante e a comissão por faixa de total vendido. Visual lilás, pensado para celular. Também conhecido como controle de maleta ou caderno de vendas.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#faf5ff;color:#1f1535;padding-bottom:76px}
+header{background:#7c3aed;color:#fff;padding:16px;padding-top:max(16px,env(safe-area-inset-top));font-weight:700;font-size:18px}
+main{padding:14px;max-width:640px;margin:auto}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #7c3aed22}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi small{display:block;color:#6b5b8a;font-size:12px}.kpi b{font-size:20px}
+h3{margin:4px 0 10px;font-size:15px}
+label{display:block;font-size:12px;color:#6b5b8a;margin:8px 0 3px}
+input,select{width:100%;padding:11px;border:1px solid #d9ccf0;border-radius:10px;font-size:16px;background:#fff}
+button{border:0;border-radius:10px;padding:11px 14px;font-size:15px;font-weight:600;background:#7c3aed;color:#fff;cursor:pointer}
+button.sec{background:#ede9fe;color:#5b21b6}button.del{background:#fee2e2;color:#b91c1c}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #f0e9fb}
+.row:last-child{border:0}.sub{color:#6b5b8a;font-size:12px}
+.pill{font-size:11px;padding:2px 8px;border-radius:99px;background:#ede9fe;color:#5b21b6}
+.pill.warn{background:#fef3c7;color:#92400e}.pill.ok{background:#dcfce7;color:#166534}.pill.low{background:#fee2e2;color:#b91c1c}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #e5dcf5;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:#6b5b8a;border-radius:0;font-size:12px;padding:12px 2px}
+nav button.on{color:#7c3aed;border-top:3px solid #7c3aed;padding-top:9px}
+.actions{display:flex;gap:6px;margin-top:6px}
+.empty{text-align:center;color:#6b5b8a;padding:20px;font-size:14px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header>👜 Minha Maleta <span id="sync" style="float:right;font-size:11px;font-weight:400;opacity:.85;padding-top:5px"></span></header>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const KEY='maleta-v1';
+const brl=n=>(+n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let loadLocal=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch{return null}};
+let db=loadLocal()||{cfg:{nome:'Mellis',faixas:[{min:200,pct:30},{min:400,pct:35},{min:600,pct:40},{min:800,pct:45},{min:1000,pct:50}]},itens:[],vendas:[]};
+db.cfg.faixas=db.cfg.faixas||[{min:200,pct:30},{min:400,pct:35},{min:600,pct:40},{min:800,pct:45},{min:1000,pct:50}];
+let remote=null,saveT=null;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}
+  clearTimeout(saveT);saveT=setTimeout(async()=>{if(remote)try{await remote.set({json:JSON.stringify(db),at:Date.now()});setSync('✔ salvo na sua conta')}catch{setSync('⚠ não consegui salvar online')}},400)};
+function setSync(t){const e=document.getElementById('sync');if(e)e.textContent=t}
+function toast(m){const d=document.createElement('div');d.style.cssText='position:fixed;left:16px;right:16px;bottom:90px;background:#1f1535;color:#fff;padding:12px;border-radius:10px;text-align:center;z-index:9';d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),2500)}
+function ask(m,fn){const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;padding:20px;z-index:9';
+  o.innerHTML='<div class="card" style="max-width:340px;margin:0"><p></p><div class="actions"><button class="sec" id="n">Cancelar</button><button id="y">Confirmar</button></div></div>';
+  o.querySelector('p').textContent=m;o.querySelector('#n').onclick=()=>o.remove();o.querySelector('#y').onclick=()=>{o.remove();fn()};document.body.appendChild(o)}
+(async()=>{try{const u=await claude.use('user'),d=await claude.use('db');if(!u||!d)return setSync('salvo só neste aparelho');
+  const id=await u.id();const ref=d.doc('data/users/'+id+'/maleta/estado');const snap=await ref.get();
+  if(snap.exists){try{db=JSON.parse(snap.data().json);db.cfg.faixas=db.cfg.faixas||[];try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}render()}catch{}remote=ref;setSync('✔ salvo na sua conta')}
+  else if(snap.metadata&&snap.metadata.fromCache){setSync('sem conexão com a conta')}
+  else{remote=ref;save()}
+}catch{setSync('salvo só neste aparelho')}})();
+let tab='resumo',editId=null;
+
+const vendido=i=>db.vendas.filter(v=>v.item===i.id).reduce((s,v)=>s+v.qtd,0);
+const saldo=i=>i.qtd-vendido(i);
+const faixas=()=>[...db.cfg.faixas].sort((a,b)=>a.min-b.min);
+const pctDe=b=>faixas().filter(f=>b>=f.min).pop()?.pct||0;
+const proxima=b=>faixas().find(f=>b<f.min);
+const itemById=id=>db.itens.find(i=>i.id===id);
+
+function totais(){
+  let bruto=0,receber=0;
+  for(const v of db.vendas){
+    const t=v.qtd*v.preco;
+    bruto+=t;
+    if(!v.pago)receber+=t;
+  }
+  const pct=pctDe(bruto),lucro=bruto*pct/100;
+  const estoque=db.itens.reduce((s,i)=>s+saldo(i)*i.preco,0);
+  return{bruto,lucro,pct,receber,aPagarMarca:bruto-lucro,estoque};
+}
+
+function render(){
+  const T=totais();
+  const nav=[['resumo','📊','Resumo'],['vender','🛍️','Vender'],['maleta','👜','Maleta'],['fiado','⏳','A receber'],['config','⚙️','Ajustes']];
+  document.getElementById('nav').innerHTML=nav.map(([k,e,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${e}<br>${l}</button>`).join('');
+  const el=document.getElementById('app');
+  if(tab==='resumo')el.innerHTML=`
+   <div class="grid">
+    <div class="card kpi"><small>Total vendido</small><b>${brl(T.bruto)}</b></div>
+    <div class="card kpi"><small>Minha comissão (${T.pct}%)</small><b>${brl(T.lucro)}</b></div>
+    <div class="card kpi"><small>A pagar à ${esc(db.cfg.nome)}</small><b>${brl(T.aPagarMarca)}</b></div>
+    <div class="card kpi"><small>A receber de clientes</small><b>${brl(T.receber)}</b></div>
+   </div>
+   <div class="card kpi"><small>Faixa de comissão</small><b>${T.pct}%</b>${(n=>n?`<div class="sub">Faltam ${brl(n.min-T.bruto)} para chegar a ${n.pct}%</div>`:'<div class="sub">Faixa máxima atingida 🎉</div>')(proxima(T.bruto))}</div>
+   <div class="card kpi"><small>Valor ainda na maleta (preço de venda)</small><b>${brl(T.estoque)}</b></div>
+   <div class="card"><h3>Últimas vendas</h3>${db.vendas.slice(-8).reverse().map(vendaRow).join('')||'<div class="empty">Nenhuma venda ainda.</div>'}</div>`;
+  if(tab==='vender')el.innerHTML=`<div class="card"><h3>Registrar venda</h3>
+    <label>Produto</label><select id="vi" onchange="fillPreco()">${db.itens.filter(i=>saldo(i)>0).map(i=>`<option value="${i.id}">${esc(i.nome)} (${saldo(i)} na maleta)</option>`).join('')}</select>
+    <div class="grid"><div><label>Quantidade</label><input id="vq" type="number" min="1" value="1" inputmode="numeric"></div>
+    <div><label>Preço unitário</label><input id="vp" type="number" step="0.01" inputmode="decimal"></div></div>
+    <label>Cliente</label><input id="vc" placeholder="Nome da cliente">
+    <label>Pagamento</label><select id="vf"><option>Pix</option><option>Dinheiro</option><option>Cartão</option><option>Fiado (a receber)</option></select>
+    <div class="actions"><button onclick="vender()">Registrar venda</button></div></div>
+    ${db.itens.length?'':'<div class="empty">Cadastre os produtos na aba Maleta primeiro.</div>'}`,fillPreco();
+  if(tab==='maleta'){
+    const e=editId?itemById(editId):null;
+    el.innerHTML=`<div class="card"><h3>${e?'Editar produto':'Adicionar produto'}</h3>
+     <label>Nome do produto</label><input id="in" value="${esc(e?.nome)}">
+     <div class="grid"><div><label>Quantidade recebida</label><input id="iq" type="number" inputmode="numeric" value="${e?.qtd??''}"></div>
+     <div><label>Preço de venda</label><input id="ip" type="number" step="0.01" inputmode="decimal" value="${e?.preco??''}"></div></div>
+     <div class="actions"><button onclick="salvarItem()">${e?'Salvar':'Adicionar'}</button>${e?'<button class="sec" onclick="editId=null;render()">Cancelar</button>':''}</div></div>
+     <div class="card"><h3>Itens da maleta</h3>${db.itens.map(i=>{const s=saldo(i);return`<div class="row"><div><b>${esc(i.nome)}</b><div class="sub">${brl(i.preco)} · vendidos ${vendido(i)} de ${i.qtd}</div></div><div style="text-align:right"><span class="pill ${s===0?'low':s<=1?'warn':'ok'}">${s} restam</span><div class="actions" style="justify-content:flex-end"><button class="sec" onclick="editId='${i.id}';render();scrollTo(0,0)">✏️</button><button class="del" onclick="delItem('${i.id}')">🗑</button></div></div></div>`}).join('')||'<div class="empty">Maleta vazia.</div>'}</div>`;
+  }
+  if(tab==='fiado'){
+    const p=db.vendas.filter(v=>!v.pago);
+    el.innerHTML=`<div class="card"><h3>A receber — ${brl(T.receber)}</h3>${p.map(v=>vendaRow(v,true)).join('')||'<div class="empty">Ninguém te devendo 🎉</div>'}</div>`;
+  }
+  if(tab==='config')el.innerHTML=`<div class="card"><h3>Ajustes</h3>
+    <label>Nome da marca</label><input id="cn" value="${esc(db.cfg.nome)}">
+    <label>Faixas de comissão (total vendido a partir de R$ → %)</label>
+    ${faixas().map((f,k)=>`<div class="grid" style="margin-bottom:6px"><input class="fm" type="number" inputmode="decimal" value="${f.min}"><input class="fp" type="number" inputmode="decimal" value="${f.pct}"></div>`).join('')}
+    <div class="sub">Abaixo da primeira faixa a comissão é 0%. A faixa vale sobre o total vendido.</div>
+    <div class="actions"><button onclick="salvarCfg()">Salvar</button></div></div>
+   <div class="card"><h3>Backup</h3><div class="sub">Seus dados ficam salvos na sua conta Claude. Se quiser uma cópia extra, copie o backup e cole numa nota.</div>
+    <div class="actions"><button class="sec" onclick="exportar()">Copiar backup</button></div>
+    <label>Restaurar: cole o backup aqui</label><input id="bk"><div class="actions"><button class="sec" onclick="importar()">Restaurar</button></div></div>
+   <div class="card"><h3>Novo acerto</h3><div class="sub">Zera as vendas e deixa o saldo restante da maleta como nova quantidade. Faça backup antes.</div>
+    <div class="actions"><button class="del" onclick="novoAcerto()">Fechar acerto</button></div></div>`;
+}
+function vendaRow(v,btn){
+  const i=itemById(v.item);
+  return`<div class="row"><div><b>${esc(i?.nome||'(removido)')}</b> ×${v.qtd}<div class="sub">${esc(v.cliente||'sem nome')} · ${v.forma} · ${new Date(v.data).toLocaleDateString('pt-BR')}</div></div>
+  <div style="text-align:right"><b>${brl(v.qtd*v.preco)}</b><div class="actions" style="justify-content:flex-end">${v.pago?'<span class="pill ok">pago</span>':`<button class="sec" onclick="receber('${v.id}')">Recebi</button>`}<button class="del" onclick="delVenda('${v.id}')">🗑</button></div></div></div>`;
+}
+function go(t){tab=t;editId=null;render();scrollTo(0,0)}
+function fillPreco(){const s=document.getElementById('vi');if(!s||!s.value)return;document.getElementById('vp').value=itemById(s.value).preco}
+function vender(){
+  const id=vi.value;if(!id)return toast('Escolha um produto');
+  const i=itemById(id),q=parseInt(vq.value)||0;
+  if(q<1)return toast('Quantidade inválida');
+  if(q>saldo(i))return toast('Só restam '+saldo(i)+' na maleta');
+  db.vendas.push({id:uid(),item:id,qtd:q,preco:parseFloat(vp.value)||i.preco,cliente:vc.value.trim(),forma:vf.value,pago:!vf.value.startsWith('Fiado'),data:Date.now()});
+  save();tab='resumo';render();
+}
+function salvarItem(){
+  const nome=in_.value.trim(),qtd=parseInt(iq.value),preco=parseFloat(ip.value);
+  if(!nome||!(qtd>=0)||!(preco>=0))return toast('Preencha nome, quantidade e preço');
+  if(editId){Object.assign(itemById(editId),{nome,qtd,preco})}else db.itens.push({id:uid(),nome,qtd,preco});
+  editId=null;save();render();
+}
+function delItem(id){if(db.vendas.some(v=>v.item===id))return toast('Esse produto tem vendas. Apague as vendas antes.');ask('Remover produto?',()=>{db.itens=db.itens.filter(i=>i.id!==id);save();render()})}
+function delVenda(id){ask('Apagar esta venda? O item volta para a maleta.',()=>{db.vendas=db.vendas.filter(v=>v.id!==id);save();render()})}
+function receber(id){db.vendas.find(v=>v.id===id).pago=true;save();render()}
+function salvarCfg(){db.cfg.nome=cn.value.trim()||'Mellis';const m=[...document.querySelectorAll('.fm')],q=[...document.querySelectorAll('.fp')];
+  db.cfg.faixas=m.map((x,k)=>({min:parseFloat(x.value),pct:parseFloat(q[k].value)})).filter(f=>f.min>=0&&f.pct>=0);save();render();toast('Salvo!')}
+function exportar(){navigator.clipboard.writeText(JSON.stringify(db)).then(()=>toast('Backup copiado! Cole numa nota.')).catch(()=>toast('Não consegui copiar'))}
+function importar(){try{const d=JSON.parse(document.getElementById('bk').value);if(!d.itens||!d.vendas)throw 0;db=d;save();render();toast('Restaurado!')}catch{toast('Texto de backup inválido')}}
+function novoAcerto(){ask('Fechar acerto? As vendas serão zeradas e o saldo vira a nova quantidade da maleta.',()=>{db.itens.forEach(i=>i.qtd=saldo(i));db.vendas=[];save();render()})}
+window.in_=null;
+const _r=render;render=function(){_r();window.in_=document.getElementById('in')};
+render();
+</script>
+</body>
+</html>
