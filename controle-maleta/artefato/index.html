@@ -35,7 +35,8 @@ nav button.on{color:var(--purple);border-top:3px solid var(--lilac);padding-top:
 .hide{display:none}
 .up{border:2px dashed var(--lilac);background:var(--soft);text-align:center;padding:18px;border-radius:16px;margin-bottom:12px}
 .up b{color:var(--purple)}
-.pr{display:grid;grid-template-columns:1fr 56px 78px 34px;gap:6px;margin-bottom:6px;align-items:center}
+.pb{border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px}.pb.bad{border-color:#e0a100;background:#fffaf0}
+.pr{display:grid;grid-template-columns:96px 1fr 34px;gap:6px;margin-bottom:6px;align-items:center}.pr2{display:grid;grid-template-columns:64px 92px 1fr;gap:6px;align-items:center}
 .pr input{padding:8px;font-size:14px}.pr button{padding:8px}
 </style>
 </head>
@@ -66,34 +67,55 @@ function ask(m,fn){const o=document.createElement('div');o.style.cssText='positi
   else{remote=ref;save()}
 }catch{setSync('salvo só neste aparelho')}})();
 let tab='resumo',editId=null,pend=null,lendo=false;
-const PROMPT=`Esta é a foto de um romaneio (lista de peças de uma maleta de joias/semijoias). Extraia TODAS as peças listadas.
-Responda SOMENTE com um array JSON, sem texto extra, no formato:
-[{"nome":"descrição da peça","codigo":"código ou referência, ou vazio","qtd":número de unidades,"preco":preço de venda unitário em reais como número}]
-Regras: se houver duas colunas de preço (custo e venda), use o preço de VENDA ao consumidor; se houver só um preço, use esse. Se a quantidade não aparecer, use 1. Use ponto como separador decimal. Não invente peças que não estejam na foto.`;
+const PROMPT=`Esta é a foto de UMA página de um romaneio de saída de semijoias. Colunas da tabela: CÓDIGO, DESCRIÇÃO, PCO.UNIT., QTDE.S, VLR.SAÍDA, SALDO. A foto pode estar torta ou com a folha dobrada: acompanhe cada linha da tabela com cuidado e nunca troque preços ou códigos entre linhas vizinhas.
+Responda SOMENTE com JSON neste formato:
+{"itens":[{"codigo":"somente os dígitos do código","nome":"descrição","qtd":número da coluna QTDE.S,"preco":número da coluna PCO.UNIT.,"saida":número da coluna VLR.SAÍDA}],"total_impresso":valor da linha Totals se ela aparecer nesta página, senão null,"total_pecas":quantidade total da linha Totals ou null}
+Inclua todas as linhas da página, sem inventar nenhuma. Use ponto como separador decimal. Se um valor estiver ilegível, use null.`;
 async function reduzir(f){const bm=await createImageBitmap(f);const k=Math.min(1,1800/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',0.85))}
+let pTotal='',prog='';
 async function lerRomaneio(ev){
-  const f=ev.target.files[0];ev.target.value='';if(!f)return;
+  const files=[...ev.target.files];ev.target.value='';if(!files.length)return;
   let sample;try{sample=await claude.use('sample')}catch{}
   if(!sample)return toast('Leitura de foto indisponível aqui.');
-  lendo=true;render();
-  try{
-    const blob=await reduzir(f);
-    const r=await sample.json(PROMPT,{images:[blob],modelTier:'default'});
-    const arr=Array.isArray(r)?r:(r&&r.itens)||[];
-    pend=arr.map(x=>({nome:String(x.nome||'').trim(),codigo:String(x.codigo||'').trim(),qtd:parseInt(x.qtd)||1,preco:parseFloat(x.preco)||0})).filter(x=>x.nome);
-    if(!pend.length){pend=null;toast('Não achei peças na foto. Tente de novo com a folha inteira e boa luz.')}
-  }catch(e){pend=null;toast('Não consegui ler a foto. Tente de novo com mais luz.')}
+  lendo=true;prog='';render();
+  const acc=[];let tot='',falhou=0;
+  for(let n=0;n<files.length;n++){
+    prog='Lendo página '+(n+1)+' de '+files.length+'…';const pe=document.getElementById('prog');if(pe)pe.textContent=prog;
+    try{
+      const blob=await reduzir(files[n]);
+      const r=await sample.json(PROMPT,{images:[blob],modelTier:'default'});
+      const arr=Array.isArray(r)?r:(r&&r.itens)||[];
+      for(const x of arr)acc.push({codigo:String(x.codigo??'').replace(/\D/g,''),nome:String(x.nome||'').trim(),qtd:parseInt(x.qtd)||1,preco:parseFloat(x.preco)||0,saida:x.saida==null||isNaN(parseFloat(x.saida))?null:parseFloat(x.saida)});
+      if(r&&r.total_impresso!=null&&!isNaN(parseFloat(r.total_impresso)))tot=parseFloat(r.total_impresso);
+    }catch(e){falhou++}
+  }
+  pend=acc.filter(x=>x.nome||x.codigo);pTotal=tot;
+  if(!pend.length){pend=null;toast('Não achei peças. Tente de novo com a folha inteira e boa luz.')}
+  else if(falhou)toast(falhou+' foto(s) não puderam ser lidas. Envie de novo só ela(s).');
   lendo=false;render();
 }
-function pedit(k,campo,v){pend[k][campo]=campo==='nome'?v:parseFloat(v)||0}
+const pSoma=()=>pend.reduce((a,x)=>({v:a.v+x.qtd*x.preco,n:a.n+x.qtd}),{v:0,n:0});
+function pflag(x){return x.saida!=null&&Math.abs(x.qtd*x.preco-x.saida)>0.005}
+function refreshPend(){
+  if(!pend)return;const t=pSoma();
+  const a=document.getElementById('ptl');if(a)a.textContent=t.n+' peças · '+brl(t.v);
+  const d=document.getElementById('pdiff');
+  if(d){const alvo=parseFloat(pTotal);
+    if(!(alvo>0)){d.textContent='';}
+    else{const df=t.v-alvo;d.innerHTML=Math.abs(df)<0.5?'<span class="pill ok">✔ confere com o romaneio</span>':'<span class="pill low">⚠ diferença de '+brl(Math.abs(df))+' ('+(df>0?'a mais':'a menos')+' que o romaneio)</span>'}}
+  pend.forEach((x,k)=>{const f=document.getElementById('pf'+k),b=document.getElementById('pb'+k);if(!f)return;
+    const bad=pflag(x);b.classList.toggle('bad',bad);f.textContent=bad?'⚠ qtd × preço = '+brl(x.qtd*x.preco)+', a folha diz '+brl(x.saida):''})
+}
+function ptotIn(v){pTotal=v;refreshPend()}
+function pedit(k,campo,v){pend[k][campo]=(campo==='nome'||campo==='codigo')?v:parseFloat(v)||0;refreshPend()}
 function prem(k){pend.splice(k,1);if(!pend.length)pend=null;render()}
 function pcanc(){pend=null;render()}
 function pok(){
-  let n=0;
+  let n=0,novos=0;
   for(const x of pend){if(!x.nome||!(x.qtd>0))continue;
-    const ex=db.itens.find(i=>i.nome.toLowerCase()===x.nome.toLowerCase());
-    if(ex){ex.qtd+=x.qtd;if(x.preco)ex.preco=x.preco}else db.itens.push({id:uid(),nome:x.nome,qtd:x.qtd,preco:x.preco});n++}
-  pend=null;save();render();toast(n+' produtos cadastrados!');
+    const ex=x.codigo?db.itens.find(i=>i.codigo===x.codigo):null;
+    if(ex){Object.assign(ex,{nome:x.nome,qtd:x.qtd,preco:x.preco})}else{db.itens.push({id:uid(),codigo:x.codigo,nome:x.nome,qtd:x.qtd,preco:x.preco});novos++}n++}
+  pend=null;save();render();toast(n+' peças cadastradas ('+novos+' novas).');
 }
 
 const vendido=i=>db.vendas.filter(v=>v.item===i.id).reduce((s,v)=>s+v.qtd,0);
@@ -131,7 +153,9 @@ function render(){
    <div class="card kpi"><small>Valor ainda na maleta (preço de venda)</small><b>${brl(T.estoque)}</b></div>
    <div class="card"><h3>Últimas vendas</h3>${db.vendas.slice(-8).reverse().map(vendaRow).join('')||'<div class="empty">Nenhuma venda ainda.</div>'}</div>`;
   if(tab==='vender')el.innerHTML=`<div class="card"><h3>Registrar venda</h3>
-    <label>Produto</label><select id="vi" onchange="fillPreco()">${db.itens.filter(i=>saldo(i)>0).map(i=>`<option value="${i.id}">${esc(i.nome)} (${saldo(i)} na maleta)</option>`).join('')}</select>
+    <label>Buscar por código ou nome</label><input id="vb" inputmode="search" placeholder="Digite o código da peça" oninput="filtrarVenda()" autocomplete="off">
+    <div class="sub" id="vh" style="margin-top:3px"></div>
+    <label>Produto</label><select id="vi" onchange="fillPreco()">${opcoesVenda('')}</select>
     <div class="grid"><div><label>Quantidade</label><input id="vq" type="number" min="1" value="1" inputmode="numeric"></div>
     <div><label>Preço unitário</label><input id="vp" type="number" step="0.01" inputmode="decimal"></div></div>
     <label>Cliente</label><input id="vc" placeholder="Nome da cliente">
@@ -140,14 +164,18 @@ function render(){
     ${db.itens.length?'':'<div class="empty">Cadastre os produtos na aba Maleta primeiro.</div>'}`,fillPreco();
   if(tab==='maleta'){
     const e=editId?itemById(editId):null;
-    el.innerHTML=(lendo?`<div class="up"><b>Lendo o romaneio…</b><div class="sub">Isso leva alguns segundos.</div></div>`:pend?`<div class="card"><h3>Confira as peças lidas</h3><div class="sub" style="margin-bottom:8px">Corrija o que estiver errado e confirme. Nome · qtd · preço</div>
-      ${pend.map((x,k)=>`<div class="pr"><input value="${esc(x.nome)}" oninput="pedit(${k},'nome',this.value)"><input type="number" inputmode="numeric" value="${x.qtd}" oninput="pedit(${k},'qtd',this.value)"><input type="number" step="0.01" inputmode="decimal" value="${x.preco}" oninput="pedit(${k},'preco',this.value)"><button class="del" onclick="prem(${k})">✕</button></div>`).join('')}
-      <div class="actions"><button onclick="pok()">Cadastrar ${pend.length} peças</button><button class="sec" onclick="pcanc()">Cancelar</button></div></div>`:`<div class="up"><b>📷 Cadastrar pela foto do romaneio</b><div class="sub" style="margin:4px 0 10px">Tire uma foto da folha inteira e eu cadastro as peças.</div><button onclick="document.getElementById('rom').click()">Enviar foto</button><input id="rom" type="file" accept="image/*" class="hide" onchange="lerRomaneio(event)"></div>`)+`<div class="card"><h3>${e?'Editar produto':'Adicionar produto'}</h3>
+    el.innerHTML=(lendo?`<div class="up"><b>Lendo o romaneio…</b><div class="sub" id="prog">${prog}</div></div>`:pend?`<div class="card"><h3>Confira as peças lidas</h3>
+      <div class="sub">Lido: <b id="ptl"></b></div>
+      <label>Total impresso no romaneio (R$)</label><input type="number" step="0.01" inputmode="decimal" value="${pTotal}" oninput="ptotIn(this.value)">
+      <div id="pdiff" style="margin:6px 0 10px"></div>
+      ${pend.map((x,k)=>`<div class="pb" id="pb${k}"><div class="pr"><input placeholder="Código" inputmode="numeric" value="${esc(x.codigo)}" oninput="pedit(${k},'codigo',this.value)"><input value="${esc(x.nome)}" oninput="pedit(${k},'nome',this.value)"><button class="del" onclick="prem(${k})">✕</button></div><div class="pr2"><input type="number" inputmode="numeric" value="${x.qtd}" oninput="pedit(${k},'qtd',this.value)"><input type="number" step="0.01" inputmode="decimal" value="${x.preco}" oninput="pedit(${k},'preco',this.value)"><span class="sub" id="pf${k}"></span></div></div>`).join('')}
+      <div class="actions"><button onclick="pok()">Cadastrar ${pend.length} peças</button><button class="sec" onclick="pcanc()">Cancelar</button></div></div>`:`<div class="up"><b>📷 Cadastrar pela foto do romaneio</b><div class="sub" style="margin:4px 0 10px">Pode escolher todas as páginas de uma vez.</div><button onclick="document.getElementById('rom').click()">Enviar fotos</button><input id="rom" type="file" accept="image/*" multiple class="hide" onchange="lerRomaneio(event)"></div>`)+`<div class="card"><h3>${e?'Editar produto':'Adicionar produto'}</h3>
+     <label>Código da peça</label><input id="icd" inputmode="numeric" value="${esc(e?.codigo)}">
      <label>Nome do produto</label><input id="in" value="${esc(e?.nome)}">
      <div class="grid"><div><label>Quantidade recebida</label><input id="iq" type="number" inputmode="numeric" value="${e?.qtd??''}"></div>
      <div><label>Preço de venda</label><input id="ip" type="number" step="0.01" inputmode="decimal" value="${e?.preco??''}"></div></div>
      <div class="actions"><button onclick="salvarItem()">${e?'Salvar':'Adicionar'}</button>${e?'<button class="sec" onclick="editId=null;render()">Cancelar</button>':''}</div></div>
-     <div class="card"><h3>Itens da maleta</h3>${db.itens.map(i=>{const s=saldo(i);return`<div class="row"><div><b>${esc(i.nome)}</b><div class="sub">${brl(i.preco)} · vendidos ${vendido(i)} de ${i.qtd}</div></div><div style="text-align:right"><span class="pill ${s===0?'low':s<=1?'warn':'ok'}">${s} restam</span><div class="actions" style="justify-content:flex-end"><button class="sec" onclick="editId='${i.id}';render();scrollTo(0,0)">✏️</button><button class="del" onclick="delItem('${i.id}')">🗑</button></div></div></div>`}).join('')||'<div class="empty">Maleta vazia.</div>'}</div>`;
+     <div class="card"><h3>Itens da maleta</h3>${db.itens.length?`<div class="sub" style="margin:-4px 0 6px">Recebido: ${db.itens.reduce((a,i)=>a+i.qtd,0)} peças · ${brl(db.itens.reduce((a,i)=>a+i.qtd*i.preco,0))}</div>`:''}${db.itens.map(i=>{const s=saldo(i);return`<div class="row"><div><b>${esc(i.nome)}</b>${i.codigo?`<div class="sub">Cód. ${esc(i.codigo)}</div>`:''}<div class="sub">${brl(i.preco)} · vendidos ${vendido(i)} de ${i.qtd}</div></div><div style="text-align:right"><span class="pill ${s===0?'low':s<=1?'warn':'ok'}">${s} restam</span><div class="actions" style="justify-content:flex-end"><button class="sec" onclick="editId='${i.id}';render();scrollTo(0,0)">✏️</button><button class="del" onclick="delItem('${i.id}')">🗑</button></div></div></div>`}).join('')||'<div class="empty">Maleta vazia.</div>'}</div>`;
   }
   if(tab==='fiado'){
     const p=db.vendas.filter(v=>!v.pago);
@@ -163,7 +191,9 @@ function render(){
     <div class="actions"><button class="sec" onclick="exportar()">Copiar backup</button></div>
     <label>Restaurar: cole o backup aqui</label><input id="bk"><div class="actions"><button class="sec" onclick="importar()">Restaurar</button></div></div>
    <div class="card"><h3>Novo acerto</h3><div class="sub">Zera as vendas e deixa o saldo restante da maleta como nova quantidade. Faça backup antes.</div>
-    <div class="actions"><button class="del" onclick="novoAcerto()">Fechar acerto</button></div></div>`;
+    <div class="actions"><button class="del" onclick="novoAcerto()">Fechar acerto</button></div>
+    <div class="sub" style="margin-top:12px">Para cadastrar tudo de novo a partir do romaneio, apague a maleta e as vendas.</div>
+    <div class="actions"><button class="del" onclick="recomecar()">Apagar maleta e vendas</button></div></div>`;
 }
 function vendaRow(v,btn){
   const i=itemById(v.item);
@@ -171,7 +201,19 @@ function vendaRow(v,btn){
   <div style="text-align:right"><b>${brl(v.qtd*v.preco)}</b><div class="actions" style="justify-content:flex-end">${v.pago?'<span class="pill ok">pago</span>':`<button class="sec" onclick="receber('${v.id}')">Recebi</button>`}<button class="del" onclick="delVenda('${v.id}')">🗑</button></div></div></div>`;
 }
 function go(t){tab=t;editId=null;render();scrollTo(0,0)}
-function fillPreco(){const s=document.getElementById('vi');if(!s||!s.value)return;document.getElementById('vp').value=itemById(s.value).preco}
+function opcoesVenda(q){
+  q=q.trim().toLowerCase();
+  const L=db.itens.filter(i=>saldo(i)>0).filter(i=>!q||(i.codigo||'').toLowerCase().includes(q)||i.nome.toLowerCase().includes(q));
+  const pt=i=>{const c=(i.codigo||'').toLowerCase();return !q?2:c===q?0:c.startsWith(q)?1:2};
+  L.sort((a,b)=>pt(a)-pt(b));
+  return L.map(i=>`<option value="${i.id}">${i.codigo?esc(i.codigo)+' · ':''}${esc(i.nome)} (${saldo(i)} na maleta)</option>`).join('')}
+function filtrarVenda(){
+  const q=document.getElementById('vb').value,sel=document.getElementById('vi');
+  sel.innerHTML=opcoesVenda(q);
+  document.getElementById('vh').textContent=q.trim()?(sel.options.length?sel.options.length+' peça(s) encontrada(s)':'Nenhuma peça encontrada'):'';
+  fillPreco();
+}
+function fillPreco(){const s=document.getElementById('vi');if(!s)return;if(!s.value){const p=document.getElementById('vp');if(p)p.value='';return}document.getElementById('vp').value=itemById(s.value).preco}
 function vender(){
   const id=vi.value;if(!id)return toast('Escolha um produto');
   const i=itemById(id),q=parseInt(vq.value)||0;
@@ -181,9 +223,9 @@ function vender(){
   save();tab='resumo';render();
 }
 function salvarItem(){
-  const nome=in_.value.trim(),qtd=parseInt(iq.value),preco=parseFloat(ip.value);
+  const nome=in_.value.trim(),qtd=parseInt(iq.value),preco=parseFloat(ip.value),codigo=icd.value.trim();
   if(!nome||!(qtd>=0)||!(preco>=0))return toast('Preencha nome, quantidade e preço');
-  if(editId){Object.assign(itemById(editId),{nome,qtd,preco})}else db.itens.push({id:uid(),nome,qtd,preco});
+  if(editId){Object.assign(itemById(editId),{codigo,nome,qtd,preco})}else db.itens.push({id:uid(),codigo,nome,qtd,preco});
   editId=null;save();render();
 }
 function delItem(id){if(db.vendas.some(v=>v.item===id))return toast('Esse produto tem vendas. Apague as vendas antes.');ask('Remover produto?',()=>{db.itens=db.itens.filter(i=>i.id!==id);save();render()})}
@@ -193,9 +235,10 @@ function salvarCfg(){db.cfg.nome=cn.value.trim()||'Mellis';const m=[...document.
   db.cfg.faixas=m.map((x,k)=>({min:parseFloat(x.value),pct:parseFloat(q[k].value)})).filter(f=>f.min>=0&&f.pct>=0);save();render();toast('Salvo!')}
 function exportar(){navigator.clipboard.writeText(JSON.stringify(db)).then(()=>toast('Backup copiado! Cole numa nota.')).catch(()=>toast('Não consegui copiar'))}
 function importar(){try{const d=JSON.parse(document.getElementById('bk').value);if(!d.itens||!d.vendas)throw 0;db=d;save();render();toast('Restaurado!')}catch{toast('Texto de backup inválido')}}
+function recomecar(){ask('Apagar TODOS os produtos e vendas? Não dá para desfazer.',()=>{db.itens=[];db.vendas=[];save();render()})}
 function novoAcerto(){ask('Fechar acerto? As vendas serão zeradas e o saldo vira a nova quantidade da maleta.',()=>{db.itens.forEach(i=>i.qtd=saldo(i));db.vendas=[];save();render()})}
 window.in_=null;
-const _r=render;render=function(){_r();window.in_=document.getElementById('in')};
+const _r=render;render=function(){_r();window.in_=document.getElementById('in');refreshPend()};
 render();
 </script>
 </body>
