@@ -290,22 +290,25 @@ function vendaCard(g,acoes){
     <div class="sub" style="margin-top:6px">${esc(resumo)}</div>
     ${acoes?`<div class="actions">${g.saldo>0?`<button onclick="pagar('${g.key}')">Receber</button>`:''}<button class="sec" onclick="abertas['${g.key}']=!abertas['${g.key}'];atualizaLista()">${ab?'Ocultar':'Detalhes'}</button><button class="del" onclick="delVenda('${g.key}')">🗑</button></div>`:''}
     ${acoes&&ab?`<div style="margin-top:8px">${g.linhas.map(l=>{const i=itemById(l.item);return`<div class="row"><div>${esc(i?.nome||'(removido)')}<div class="sub">${i?.codigo?'Cód. '+esc(i.codigo)+' · ':''}${l.qtd} × ${brl(l.preco)}</div></div><b>${brl(l.qtd*l.preco)}</b></div>`}).join('')}
-      <div class="sub" style="margin:8px 0 2px"><b>Pagamentos</b></div>${g.pagos.map(p=>`<div class="row"><div>${esc(p.forma)}<div class="sub">${new Date(p.data).toLocaleDateString('pt-BR')}</div></div><div style="text-align:right"><b>${brl(p.valor)}</b> <button class="del" style="padding:4px 8px" onclick="delPagto('${p.id}')">✕</button></div></div>`).join('')||'<div class="sub">Nenhum pagamento ainda.</div>'}</div>`:''}</div>`;
+      <div class="sub" style="margin:8px 0 2px"><b>Pagamentos</b></div>${g.pagos.map(p=>`<div class="row"><div>${esc(p.forma)}<div class="sub">${new Date(p.data).toLocaleDateString('pt-BR')}</div></div><div style="text-align:right"><b>${brl(p.valor)}</b> <button class="sec" style="padding:4px 8px" onclick="pagar('${g.key}','${p.id}')">✏️</button> <button class="del" style="padding:4px 8px" onclick="delPagto('${p.id}')">✕</button></div></div>`).join('')||'<div class="sub">Nenhum pagamento ainda.</div>'}</div>`:''}</div>`;
 }
-function pagar(key){
+function pagar(key,pid){
   const g=vendasAgr().find(x=>x.key===key);if(!g)return;
+  const pg=pid?db.pagamentos.find(x=>x.id===pid):null;
+  const maxV=pg?r2(g.saldo+pg.valor):g.saldo;
   const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;padding:20px;z-index:9';
-  o.innerHTML='<div class="card" style="width:100%;max-width:340px;margin:0"><h3>Receber pagamento</h3><div class="sub" id="pg-i"></div><label>Valor recebido (R$)</label><input id="pg-v" type="number" step="0.01" inputmode="decimal"><label>Forma</label><select id="pg-f"><option>Pix</option><option>Dinheiro</option><option>Cartão</option></select><div class="actions"><button class="sec" id="pg-n">Cancelar</button><button id="pg-y">Registrar</button></div></div>';
+  o.innerHTML='<div class="card" style="width:100%;max-width:340px;margin:0"><h3 id="pg-t">Receber pagamento</h3><div class="sub" id="pg-i"></div><label>Valor recebido (R$)</label><input id="pg-v" type="number" step="0.01" inputmode="decimal"><label>Forma</label><select id="pg-f"><option>Pix</option><option>Dinheiro</option><option>Cartão</option></select><div class="actions"><button class="sec" id="pg-n">Cancelar</button><button id="pg-y">Registrar</button></div></div>';
   document.body.appendChild(o);
-  o.querySelector('#pg-i').textContent=(g.cliente||'Sem nome')+' · falta '+brl(g.saldo);
-  const iv=o.querySelector('#pg-v');iv.value=g.saldo;
+  o.querySelector('#pg-i').textContent=(g.cliente||'Sem nome')+(pg?' · total da venda '+brl(g.total):' · falta '+brl(g.saldo));
+  if(pg){o.querySelector('#pg-t').textContent='Corrigir pagamento';o.querySelector('#pg-y').textContent='Salvar';o.querySelector('#pg-f').value=pg.forma}
+  const iv=o.querySelector('#pg-v');iv.value=pg?pg.valor:g.saldo;
   o.querySelector('#pg-n').onclick=()=>o.remove();
   o.querySelector('#pg-y').onclick=()=>{
     const v=r2(parseFloat(iv.value)||0);
     if(!(v>0))return toast('Digite o valor recebido');
-    if(v>g.saldo+0.005)return toast('Maior que o que falta ('+brl(g.saldo)+')');
-    db.pagamentos.push({id:uid(),key,valor:v,forma:o.querySelector('#pg-f').value,data:Date.now()});
-    o.remove();save();abertas[key]=true;render();toast('Pagamento registrado!');
+    if(v>maxV+0.005)return toast('Maior que o que falta ('+brl(maxV)+')');
+    if(pg){pg.valor=v;pg.forma=o.querySelector('#pg-f').value}else db.pagamentos.push({id:uid(),key,valor:v,forma:o.querySelector('#pg-f').value,data:Date.now()});
+    o.remove();save();abertas[key]=true;render();toast(pg?'Pagamento corrigido!':'Pagamento registrado!');
   };
 }
 function delPagto(id){ask('Apagar este pagamento?',()=>{db.pagamentos=db.pagamentos.filter(p=>p.id!==id);save();render()})}
