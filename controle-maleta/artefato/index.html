@@ -67,46 +67,80 @@ function ask(m,fn){const o=document.createElement('div');o.style.cssText='positi
   else{remote=ref;save()}
 }catch{setSync('salvo só neste aparelho')}})();
 let tab='resumo',editId=null,pend=null,lendo=false;
-const PROMPT=`Esta é a foto de UMA página de um romaneio de saída de semijoias. Colunas da tabela: CÓDIGO, DESCRIÇÃO, PCO.UNIT., QTDE.S, VLR.SAÍDA, SALDO. A foto pode estar torta ou com a folha dobrada: acompanhe cada linha da tabela com cuidado e nunca troque preços ou códigos entre linhas vizinhas.
+const PROMPT=`Esta imagem é um TRECHO (faixa horizontal) de uma página de romaneio de saída de semijoias. Colunas da tabela: CÓDIGO (7 dígitos), DESCRIÇÃO, PCO.UNIT., QTDE.S, VLR.SAÍDA, SALDO. A folha pode estar torta ou dobrada: acompanhe cada linha da tabela com cuidado, linha por linha, de cima para baixo, e nunca troque código, preço ou quantidade entre linhas vizinhas.
+IGNORE linhas que estejam cortadas (só parcialmente visíveis) na borda de cima ou de baixo da imagem: elas aparecem inteiras em outro trecho. Ignore também cabeçalho, rodapé e a linha de títulos.
 Responda SOMENTE com JSON neste formato:
-{"itens":[{"codigo":"somente os dígitos do código","nome":"descrição","qtd":número da coluna QTDE.S,"preco":número da coluna PCO.UNIT.,"saida":número da coluna VLR.SAÍDA}],"total_impresso":valor da linha Totals se ela aparecer nesta página, senão null,"total_pecas":quantidade total da linha Totals ou null}
-Inclua todas as linhas da página, sem inventar nenhuma. Use ponto como separador decimal. Se um valor estiver ilegível, use null.`;
-async function reduzir(f){const bm=await createImageBitmap(f);const k=Math.min(1,1800/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',0.85))}
-let pTotal='',prog='';
+{"itens":[{"codigo":"os 7 dígitos do código","nome":"descrição","qtd":número da coluna QTDE.S,"preco":número da coluna PCO.UNIT.,"saida":número da coluna VLR.SAÍDA}],"total_impresso":valor da linha Totals se ela aparecer neste trecho, senão null,"total_pecas":quantidade da linha Totals ou null}
+Não pule nenhuma linha inteira visível e não invente nenhuma. Use ponto como separador decimal. Se um valor estiver ilegível, use null.`;
+async function recortes(f){
+  const bm=await createImageBitmap(f),W=bm.width,H=bm.height,bh=Math.round(W*0.45),step=Math.round(bh*0.78),out=[];
+  for(let y=0;;y+=step){
+    const h=Math.min(bh,H-y),k=Math.min(1,1600/Math.max(W,h)),c=document.createElement('canvas');
+    c.width=Math.round(W*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(bm,0,y,W,h,0,0,c.width,c.height);
+    out.push(await new Promise(r=>c.toBlob(r,'image/jpeg',0.9)));
+    if(y+bh>=H)break;
+  }
+  return out;
+}
+let pTotal='',pPecas='',prog='';
 async function lerRomaneio(ev){
   const files=[...ev.target.files];ev.target.value='';if(!files.length)return;
   let sample;try{sample=await claude.use('sample')}catch{}
   if(!sample)return toast('Leitura de foto indisponível aqui.');
-  lendo=true;prog='';render();
-  const acc=[];let tot='',falhou=0;
-  for(let n=0;n<files.length;n++){
-    prog='Lendo página '+(n+1)+' de '+files.length+'…';const pe=document.getElementById('prog');if(pe)pe.textContent=prog;
+  lendo=true;prog='Preparando as fotos…';render();
+  const partes=[];
+  try{for(const f of files)partes.push(...await recortes(f))}catch{lendo=false;render();return toast('Não consegui abrir a foto.')}
+  const acc=new Map(),semCod=[];let tot='',pc='',falhou=0,feitos=0;
+  const um=async blob=>{
     try{
-      const blob=await reduzir(files[n]);
-      const r=await sample.json(PROMPT,{images:[blob],modelTier:'default'});
+      const r=await sample.json(PROMPT,{images:[blob],modelTier:'complex'});
       const arr=Array.isArray(r)?r:(r&&r.itens)||[];
-      for(const x of arr)acc.push({codigo:String(x.codigo??'').replace(/\D/g,''),nome:String(x.nome||'').trim(),qtd:parseInt(x.qtd)||1,preco:parseFloat(x.preco)||0,saida:x.saida==null||isNaN(parseFloat(x.saida))?null:parseFloat(x.saida)});
+      for(const x of arr){
+        const it={codigo:String(x.codigo??'').replace(/\D/g,''),nome:String(x.nome||'').trim(),qtd:parseInt(x.qtd)||1,preco:parseFloat(x.preco)||0,saida:x.saida==null||isNaN(parseFloat(x.saida))?null:parseFloat(x.saida)};
+        if(!it.nome&&!it.codigo)continue;
+        if(!it.codigo){semCod.push(it);continue}
+        const ex=acc.get(it.codigo);
+        if(!ex)acc.set(it.codigo,it);
+        else if(ex.qtd!==it.qtd||ex.preco!==it.preco)ex.conf=true;
+      }
       if(r&&r.total_impresso!=null&&!isNaN(parseFloat(r.total_impresso)))tot=parseFloat(r.total_impresso);
+      if(r&&r.total_pecas!=null&&!isNaN(parseInt(r.total_pecas)))pc=parseInt(r.total_pecas);
     }catch(e){falhou++}
-  }
-  pend=acc.filter(x=>x.nome||x.codigo);pTotal=tot;
+    feitos++;prog='Lendo trecho '+feitos+' de '+partes.length+'…';const pe=document.getElementById('prog');if(pe)pe.textContent=prog;
+  };
+  let k=0;const worker=async()=>{while(k<partes.length){const b=partes[k++];await um(b)}};
+  prog='Lendo trecho 0 de '+partes.length+'…';
+  await Promise.all([worker(),worker()]);
+  pend=[...acc.values(),...semCod];pTotal=tot;pPecas=pc;
   if(!pend.length){pend=null;toast('Não achei peças. Tente de novo com a folha inteira e boa luz.')}
-  else if(falhou)toast(falhou+' foto(s) não puderam ser lidas. Envie de novo só ela(s).');
+  else if(falhou)toast(falhou+' trecho(s) não foram lidos. Confira a contagem de peças e adicione o que faltar.');
   lendo=false;render();
 }
 const pSoma=()=>pend.reduce((a,x)=>({v:a.v+x.qtd*x.preco,n:a.n+x.qtd}),{v:0,n:0});
 function pflag(x){return x.saida!=null&&Math.abs(x.qtd*x.preco-x.saida)>0.005}
+function pavisos(x,k){
+  const a=[];
+  if(pflag(x))a.push('qtd × preço = '+brl(x.qtd*x.preco)+', a folha diz '+brl(x.saida));
+  if(!/^\d{7}$/.test(x.codigo||''))a.push('código com '+(x.codigo||'').length+' dígitos (deveria ter 7)');
+  if(x.conf)a.push('lido diferente em dois trechos da foto');
+  if(x.codigo&&pend.some((y,j)=>j!==k&&y.codigo===x.codigo))a.push('código repetido');
+  return a;
+}
 function refreshPend(){
   if(!pend)return;const t=pSoma();
   const a=document.getElementById('ptl');if(a)a.textContent=t.n+' peças · '+brl(t.v);
   const d=document.getElementById('pdiff');
-  if(d){const alvo=parseFloat(pTotal);
-    if(!(alvo>0)){d.textContent='';}
-    else{const df=t.v-alvo;d.innerHTML=Math.abs(df)<0.5?'<span class="pill ok">✔ confere com o romaneio</span>':'<span class="pill low">⚠ diferença de '+brl(Math.abs(df))+' ('+(df>0?'a mais':'a menos')+' que o romaneio)</span>'}}
+  if(d){const alvo=parseFloat(pTotal),np=parseInt(pPecas);let h='';
+    if(alvo>0){const df=t.v-alvo;h+=Math.abs(df)<0.5?'<span class="pill ok">✔ valor confere</span> ':'<span class="pill low">⚠ valor: diferença de '+brl(Math.abs(df))+' ('+(df>0?'a mais':'a menos')+')</span> '}
+    if(np>0){const dp=t.n-np;h+=dp===0?'<span class="pill ok">✔ peças conferem</span>':'<span class="pill low">⚠ '+(dp<0?'faltam '+(-dp):'sobram '+dp)+' peça(s)</span>'}
+    d.innerHTML=h}
   pend.forEach((x,k)=>{const f=document.getElementById('pf'+k),b=document.getElementById('pb'+k);if(!f)return;
-    const bad=pflag(x);b.classList.toggle('bad',bad);f.textContent=bad?'⚠ qtd × preço = '+brl(x.qtd*x.preco)+', a folha diz '+brl(x.saida):''})
+    const av=pavisos(x,k);b.classList.toggle('bad',av.length>0);f.textContent=av.length?'⚠ '+av.join(' · '):''})
 }
 function ptotIn(v){pTotal=v;refreshPend()}
+function ppecIn(v){pPecas=v;refreshPend()}
+function padd(){pend.push({codigo:'',nome:'',qtd:1,preco:0,saida:null});render();window.scrollTo(0,document.body.scrollHeight)}
+
 function pedit(k,campo,v){pend[k][campo]=(campo==='nome'||campo==='codigo')?v:parseFloat(v)||0;refreshPend()}
 function prem(k){pend.splice(k,1);if(!pend.length)pend=null;render()}
 function pcanc(){pend=null;render()}
@@ -173,10 +207,10 @@ function render(){
     const e=editId?itemById(editId):null;
     el.innerHTML=(lendo?`<div class="up"><b>Lendo o romaneio…</b><div class="sub" id="prog">${prog}</div></div>`:pend?`<div class="card"><h3>Confira as peças lidas</h3>
       <div class="sub">Lido: <b id="ptl"></b></div>
-      <label>Total impresso no romaneio (R$)</label><input type="number" step="0.01" inputmode="decimal" value="${pTotal}" oninput="ptotIn(this.value)">
+      <div class="grid"><div><label>Total do romaneio (R$)</label><input type="number" step="0.01" inputmode="decimal" value="${pTotal}" oninput="ptotIn(this.value)"></div><div><label>Total de peças</label><input type="number" inputmode="numeric" value="${pPecas}" oninput="ppecIn(this.value)"></div></div>
       <div id="pdiff" style="margin:6px 0 10px"></div>
       ${pend.map((x,k)=>`<div class="pb" id="pb${k}"><div class="pr"><input placeholder="Código" inputmode="numeric" value="${esc(x.codigo)}" oninput="pedit(${k},'codigo',this.value)"><input value="${esc(x.nome)}" oninput="pedit(${k},'nome',this.value)"><button class="del" onclick="prem(${k})">✕</button></div><div class="pr2"><input type="number" inputmode="numeric" value="${x.qtd}" oninput="pedit(${k},'qtd',this.value)"><input type="number" step="0.01" inputmode="decimal" value="${x.preco}" oninput="pedit(${k},'preco',this.value)"><span class="sub" id="pf${k}"></span></div></div>`).join('')}
-      <div class="actions"><button onclick="pok()">Cadastrar ${pend.length} peças</button><button class="sec" onclick="pcanc()">Cancelar</button></div></div>`:`<div class="up"><b>📷 Cadastrar pela foto do romaneio</b><div class="sub" style="margin:4px 0 10px">Pode escolher todas as páginas de uma vez.</div><button onclick="document.getElementById('rom').click()">Enviar fotos</button><input id="rom" type="file" accept="image/*" multiple class="hide" onchange="lerRomaneio(event)"></div>`)+`<div class="card"><h3>${e?'Editar produto':'Adicionar produto'}</h3>
+      <div class="actions"><button onclick="pok()">Cadastrar ${pend.length} peças</button><button class="sec" onclick="padd()">＋ Linha</button><button class="sec" onclick="pcanc()">Cancelar</button></div></div>`:`<div class="up"><b>📷 Cadastrar pela foto do romaneio</b><div class="sub" style="margin:4px 0 10px">Pode escolher todas as páginas de uma vez. Para ler melhor: folha plana, foto de cima e bem de frente, com luz boa. Cada foto é lida em partes e pode levar alguns minutos.</div><button onclick="document.getElementById('rom').click()">Enviar fotos</button><input id="rom" type="file" accept="image/*" multiple class="hide" onchange="lerRomaneio(event)"></div>`)+`<div class="card"><h3>${e?'Editar produto':'Adicionar produto'}</h3>
      <label>Código da peça</label><input id="icd" inputmode="numeric" value="${esc(e?.codigo)}">
      <label>Nome do produto</label><input id="in" value="${esc(e?.nome)}">
      <div class="grid"><div><label>Quantidade recebida</label><input id="iq" type="number" inputmode="numeric" value="${e?.qtd??''}"></div>
