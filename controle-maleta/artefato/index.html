@@ -211,7 +211,8 @@ function render(){
    </div>
    <div class="card kpi"><small>Faixa de comissão</small><b>${T.pct}%</b>${(n=>n?`<div class="sub">Faltam ${brl(n.min-T.bruto)} para chegar a ${n.pct}%</div>`:'<div class="sub">Faixa máxima atingida 🎉</div>')(proxima(T.bruto))}</div>
    <div class="card kpi"><small>Valor ainda na maleta (preço de venda)</small><b>${brl(T.estoque)}</b></div>
-   <div class="card"><h3>Últimas vendas</h3>${vendasAgr().slice(0,5).map(g=>vendaCard(g,false)).join('')||'<div class="empty">Nenhuma venda ainda.</div>'}<div class="actions"><button class="sec" onclick="vfiltro='todas';go('vendas')">Ver todas as vendas</button></div></div>`;
+   <div class="card"><h3>Últimas vendas</h3>${vendasAgr().slice(0,5).map(g=>vendaCard(g,false)).join('')||'<div class="empty">Nenhuma venda ainda.</div>'}<div class="actions"><button class="sec" onclick="vfiltro='todas';go('vendas')">Ver todas as vendas</button></div></div>
+   <div class="card"><h3>Relatório</h3><div class="sub">PDF com o resumo, todas as vendas e as peças que sobraram. Pode baixar quando quiser: não apaga nada.</div><div class="actions"><button onclick="baixarPDF()">Baixar PDF agora</button></div></div>`;
   if(tab==='vender'){
     const tc=carrinho.reduce((a,l)=>({v:a.v+l.qtd*l.preco,n:a.n+l.qtd}),{v:0,n:0});
     el.innerHTML=`<div class="card"><h3>Adicionar peça à venda</h3>
@@ -262,6 +263,7 @@ function render(){
     <label>Restaurar: cole o backup aqui</label><input id="bk"><div class="actions"><button class="sec" onclick="importar()">Restaurar</button></div></div>
    <div class="card"><h3>Esta maleta</h3>
     <label>Nome</label><input id="mn" value="${esc(maletaAtiva().nome)}"><div class="actions"><button class="sec" onclick="renomearMaleta()">Salvar nome</button></div>
+    <div class="actions"><button class="sec" onclick="baixarPDF()">Baixar PDF (sem apagar)</button></div>
     <div class="sub" style="margin-top:12px"><b>Fechar acerto:</b> gera o PDF com o resumo e todas as vendas e, depois que você baixar, apaga esta maleta do app. As outras maletas continuam guardadas.</div>
     <div class="actions"><button onclick="fecharAcerto()">Fechar acerto desta maleta</button></div>
     <div class="sub" style="margin-top:12px">Romaneio de saída 87609 já conferido com o total impresso (161 peças · R$ 10.942,00).</div>
@@ -425,6 +427,13 @@ function gerarPDF(){
   const n=doc.getNumberOfPages();for(let k=1;k<=n;k++){doc.setPage(k);doc.setFontSize(8);doc.setTextColor(120);doc.text('Página '+k+' de '+n,W-40,820,{align:'right'})}
   return doc.output('blob');
 }
+async function baixarPDF(){
+  let blob;try{blob=gerarPDF()}catch(e){toast('Não consegui gerar o PDF agora. Tente "Copiar resumo" no Fechar acerto.');return false}
+  let dl;try{dl=await claude.use('downloads')}catch{}
+  if(!dl){toast('Download indisponível aqui. Use "Copiar resumo" no Fechar acerto.');return false}
+  try{await dl.save({filename:'acerto-'+maletaAtiva().nome.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.pdf',data:blob});toast('PDF salvo!');return true}
+  catch(e){toast(e&&e.code==='declined'?'Download cancelado.':'Não consegui salvar o PDF.');return false}
+}
 function fecharAcerto(){
   const D=dadosAcerto(),T=D.T;
   const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;padding:20px;z-index:9;overflow:auto';
@@ -433,13 +442,7 @@ function fecharAcerto(){
   o.querySelector('#ac-r').innerHTML='<b>'+esc(D.m.nome)+'</b><br>Vendido: <b>'+brl(T.bruto)+'</b> · Comissão ('+T.pct+'%): <b>'+brl(T.lucro)+'</b><br>Enviar à '+esc(db.cfg.nome)+': <b>'+brl(T.aPagarMarca)+'</b><br>A receber de clientes: '+brl(T.receber)+'<br>Peças que sobraram: '+D.pecasS;
   const lib=()=>{o.querySelector('#ac-del').disabled=false;o.querySelector('#ac-del').style.opacity=1};
   o.querySelector('#ac-n').onclick=()=>o.remove();
-  o.querySelector('#ac-pdf').onclick=async()=>{
-    let blob;try{blob=gerarPDF()}catch(e){return toast('Não consegui gerar o PDF agora. Use "Copiar resumo".')}
-    let dl;try{dl=await claude.use('downloads')}catch{}
-    if(!dl)return toast('Download indisponível aqui. Use "Copiar resumo".');
-    try{await dl.save({filename:'acerto-'+D.m.nome.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.pdf',data:blob});o.querySelector('#ac-s').textContent='PDF salvo ✔ Agora você já pode apagar a maleta do app.';lib()}
-    catch(e){toast(e&&e.code==='declined'?'Download cancelado.':'Não consegui salvar o PDF. Use "Copiar resumo".')}
-  };
+  o.querySelector('#ac-pdf').onclick=async()=>{if(await baixarPDF()){o.querySelector('#ac-s').textContent='PDF salvo ✔ Agora você já pode apagar a maleta do app.';lib()}};
   o.querySelector('#ac-copy').onclick=()=>navigator.clipboard.writeText(textoAcerto()).then(()=>{o.querySelector('#ac-s').textContent='Resumo copiado ✔ Cole numa nota antes de apagar.';lib();toast('Resumo copiado!')}).catch(()=>toast('Não consegui copiar.'));
   o.querySelector('#ac-del').onclick=()=>{if(o.querySelector('#ac-del').disabled)return;ask('Apagar "'+D.m.nome+'" do app? Vendas, pagamentos e peças desta maleta serão removidos.',()=>{
     db.maletas=db.maletas.filter(m=>m.id!==db.ativa);
