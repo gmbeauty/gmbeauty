@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Minha Maleta</title>
 <meta name="claude:search" content="Aplicativo de controle de vendas para revendedora de joias com maleta. Cadastre os produtos, registre vendas, acompanhe fiados a receber, estoque restante e a comissão por faixa de total vendido. Visual lilás, pensado para celular. Também conhecido como controle de maleta ou caderno de vendas.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--lilac:#b57edc;--soft:#f4ecfa;--mid:#e3d0f2;--purple:#4b1c71;--ink:#2a2330;--muted:#7a7283;--line:#ece6f1;--bg:#fbf9fd}
@@ -52,17 +53,26 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 let loadLocal=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch{return null}};
 let db=loadLocal()||{cfg:{nome:'Mellis',faixas:[{min:200,pct:30},{min:400,pct:35},{min:600,pct:40},{min:800,pct:45},{min:1000,pct:50}]},itens:[],vendas:[]};
 function normalizar(d){
-  d.cfg=d.cfg||{nome:'Mellis'};d.itens=d.itens||[];d.vendas=d.vendas||[];
+  d.cfg=d.cfg||{nome:'Mellis'};if(!d.maletas){d.itens=d.itens||[];d.vendas=d.vendas||[]}
   d.cfg.faixas=d.cfg.faixas||[{min:200,pct:30},{min:400,pct:35},{min:600,pct:40},{min:800,pct:45},{min:1000,pct:50}];
-  d.pagamentos=d.pagamentos||[];
-  if(!d.mig){ // vendas antigas marcadas como pagas viram um pagamento
+  if(!d.maletas)d.pagamentos=d.pagamentos||[];
+  if(!d.maletas&&!d.mig){ // vendas antigas marcadas como pagas viram um pagamento
     const por=new Map();
     for(const v of d.vendas)if(v.pago){const k=v.grp||v.id;const q=por.get(k)||{valor:0,data:v.data,forma:v.forma};q.valor+=v.qtd*v.preco;por.set(k,q)}
     for(const [k,q] of por)d.pagamentos.push({id:uid(),key:k,valor:q.valor,forma:q.forma||'Pix',data:q.data});
     d.mig=1;
   }
+  if(!d.maletas){
+    d.maletas=[{id:uid(),nome:'Maleta 1',criada:Date.now(),itens:d.itens||[],vendas:d.vendas||[],pagamentos:d.pagamentos||[]}];
+    d.ativa=d.maletas[0].id;delete d.itens;delete d.vendas;delete d.pagamentos;
+  }
+  if(!d.maletas.length)d.maletas.push({id:uid(),nome:'Nova maleta',criada:Date.now(),itens:[],vendas:[],pagamentos:[]});
+  for(const m of d.maletas){m.itens=m.itens||[];m.vendas=m.vendas||[];m.pagamentos=m.pagamentos||[]}
+  if(!d.maletas.some(m=>m.id===d.ativa))d.ativa=d.maletas[0].id;
+  for(const k of ['itens','vendas','pagamentos'])Object.defineProperty(d,k,{configurable:true,enumerable:false,get(){return d.maletas.find(m=>m.id===d.ativa)[k]},set(v){d.maletas.find(m=>m.id===d.ativa)[k]=v}});
   return d;
 }
+const maletaAtiva=()=>db.maletas.find(m=>m.id===db.ativa);
 normalizar(db);
 let remote=null,saveT=null;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}
@@ -250,8 +260,10 @@ function render(){
    <div class="card"><h3>Backup</h3><div class="sub">Seus dados ficam salvos na sua conta Claude. Se quiser uma cópia extra, copie o backup e cole numa nota.</div>
     <div class="actions"><button class="sec" onclick="exportar()">Copiar backup</button></div>
     <label>Restaurar: cole o backup aqui</label><input id="bk"><div class="actions"><button class="sec" onclick="importar()">Restaurar</button></div></div>
-   <div class="card"><h3>Novo acerto</h3><div class="sub">Zera as vendas e deixa o saldo restante da maleta como nova quantidade. Faça backup antes.</div>
-    <div class="actions"><button class="del" onclick="novoAcerto()">Fechar acerto</button></div>
+   <div class="card"><h3>Esta maleta</h3>
+    <label>Nome</label><input id="mn" value="${esc(maletaAtiva().nome)}"><div class="actions"><button class="sec" onclick="renomearMaleta()">Salvar nome</button></div>
+    <div class="sub" style="margin-top:12px"><b>Fechar acerto:</b> gera o PDF com o resumo e todas as vendas e, depois que você baixar, apaga esta maleta do app. As outras maletas continuam guardadas.</div>
+    <div class="actions"><button onclick="fecharAcerto()">Fechar acerto desta maleta</button></div>
     <div class="sub" style="margin-top:12px">Romaneio de saída 87609 já conferido com o total impresso (161 peças · R$ 10.942,00).</div>
     <div class="actions"><button onclick="carregarRomaneio()">Carregar romaneio 87609</button></div>
     <div class="sub" style="margin-top:12px">Para cadastrar tudo de novo a partir do romaneio, apague a maleta e as vendas.</div>
@@ -350,12 +362,92 @@ function carregarRomaneio(){
     const novos=ROM87609.map(r=>({codigo:r[0],nome:r[1],preco:r[2],qtd:r[3]}));
     if(!db.vendas.length)db.itens=novos.map(x=>({id:uid(),...x}));
     else for(const x of novos){const ex=db.itens.find(i=>i.codigo===x.codigo);if(ex)Object.assign(ex,x);else db.itens.push({id:uid(),...x})}
-    save();tab='maleta';render();toast('Romaneio 87609 carregado: '+novos.length+' linhas, '+novos.reduce((a,x)=>a+x.qtd,0)+' peças.');
+    maletaAtiva().nome='Romaneio 87609';save();tab='maleta';render();toast('Romaneio 87609 carregado: '+novos.length+' linhas, '+novos.reduce((a,x)=>a+x.qtd,0)+' peças.');
   })}
+function barraMaleta(){
+  return`<div class="card" style="padding:8px;display:flex;gap:6px;align-items:center"><select id="msel" style="flex:1" onchange="trocarMaleta(this.value)">${db.maletas.map(m=>`<option value="${m.id}"${m.id===db.ativa?' selected':''}>${esc(m.nome)}</option>`).join('')}</select><button class="sec" onclick="novaMaleta()">＋ Nova</button></div>`;
+}
+function trocarMaleta(id){db.ativa=id;pend=null;carrinho=[];editId=null;vbusca='';save();render()}
+function pedir(titulo,rotulo,ini,fn){
+  const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;padding:20px;z-index:9';
+  o.innerHTML='<div class="card" style="width:100%;max-width:340px;margin:0"><h3></h3><label></label><input id="pd-v"><div class="actions"><button class="sec" id="pd-n">Cancelar</button><button id="pd-y">Confirmar</button></div></div>';
+  o.querySelector('h3').textContent=titulo;o.querySelector('label').textContent=rotulo;o.querySelector('#pd-v').value=ini;
+  o.querySelector('#pd-n').onclick=()=>o.remove();o.querySelector('#pd-y').onclick=()=>{const v=o.querySelector('#pd-v').value.trim();if(!v)return toast('Digite um nome');o.remove();fn(v)};
+  document.body.appendChild(o);o.querySelector('#pd-v').focus();
+}
+function novaMaleta(){pedir('Nova maleta','Nome (ex.: Romaneio 88001)','',nome=>{const m={id:uid(),nome,criada:Date.now(),itens:[],vendas:[],pagamentos:[]};db.maletas.push(m);db.ativa=m.id;pend=null;carrinho=[];vbusca='';tab='maleta';save();render();toast('Maleta criada. Cadastre as peças do romaneio.')})}
+function renomearMaleta(){const v=document.getElementById('mn').value.trim();if(!v)return toast('Digite um nome');maletaAtiva().nome=v;save();render();toast('Nome salvo!')}
 function recomecar(){ask('Apagar TODOS os produtos e vendas? Não dá para desfazer.',()=>{db.itens=[];db.vendas=[];db.pagamentos=[];save();render()})}
-function novoAcerto(){ask('Fechar acerto? As vendas serão zeradas e o saldo vira a nova quantidade da maleta.',()=>{db.itens.forEach(i=>i.qtd=saldo(i));db.vendas=[];db.pagamentos=[];save();render()})}
+const fdata=t=>new Date(t).toLocaleDateString('pt-BR');
+function dadosAcerto(){
+  const T=totais(),G=vendasAgr().reverse(),m=maletaAtiva();
+  const vendidas=db.itens.map(i=>({i,v:vendido(i)})).filter(x=>x.v>0);
+  const sobras=db.itens.filter(i=>saldo(i)>0);
+  const pecasV=vendidas.reduce((a,x)=>a+x.v,0),pecasS=sobras.reduce((a,i)=>a+saldo(i),0);
+  const valS=sobras.reduce((a,i)=>a+saldo(i)*i.preco,0);
+  const rec=G.reduce((a,g)=>a+g.recebido,0);
+  return{T,G,m,vendidas,sobras,pecasV,pecasS,valS,rec};
+}
+function textoAcerto(){
+  const D=dadosAcerto(),T=D.T;
+  return['ACERTO – '+D.m.nome,'Data: '+fdata(Date.now()),'',
+   'Total vendido: '+brl(T.bruto)+' ('+D.pecasV+' peças)','Faixa de comissão: '+T.pct+'%','Minha comissão: '+brl(T.lucro),
+   'VALOR A ENVIAR A '+db.cfg.nome.toUpperCase()+': '+brl(T.aPagarMarca),'',
+   'Recebido de clientes: '+brl(D.rec),'Ainda a receber de clientes: '+brl(T.receber),'',
+   'Peças que sobraram (devolver): '+D.pecasS+' ('+brl(D.valS)+')','','VENDAS:',
+   ...D.G.map(g=>fdata(g.data)+' - '+(g.cliente||'Sem nome')+' - '+brl(g.total)+(g.saldo>0?' (falta '+brl(g.saldo)+')':' (pago)'))].join('\n');
+}
+function gerarPDF(){
+  if(!window.jspdf||!window.jspdf.jsPDF)throw new Error('lib');
+  const D=dadosAcerto(),T=D.T,doc=new window.jspdf.jsPDF({unit:'pt',format:'a4'});
+  const roxo=[75,28,113],W=doc.internal.pageSize.getWidth();
+  const num=v=>brl(v).replace(/\u00a0/g,' ');
+  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.setTextColor(...roxo);doc.text('Acerto da maleta',40,50);
+  doc.setFontSize(11);doc.setFont('helvetica','normal');doc.setTextColor(60);doc.text(D.m.nome+'  |  '+db.cfg.nome+'  |  Emitido em '+fdata(Date.now()),40,68);
+  const head={styles:{fontSize:9},headStyles:{fillColor:roxo},margin:{left:40,right:40}};
+  doc.autoTable({...head,startY:84,head:[['RESUMO','']],body:[
+    ['Total vendido ('+D.pecasV+' peças)',num(T.bruto)],['Faixa de comissão',T.pct+'%'],['Minha comissão',num(T.lucro)],
+    ['VALOR A ENVIAR A '+db.cfg.nome.toUpperCase(),num(T.aPagarMarca)],
+    ['Recebido de clientes',num(D.rec)],['Ainda a receber de clientes',num(T.receber)],
+    ['Peças que sobraram (devolver)',D.pecasS+' peças – '+num(D.valS)]],
+    columnStyles:{1:{halign:'right',fontStyle:'bold'}},didParseCell:h=>{if(h.section==='body'&&h.row.index===3){h.cell.styles.fillColor=[244,236,250];h.cell.styles.fontStyle='bold'}}});
+  const sec=(t,cols,rows,extra)=>{
+    let y=doc.lastAutoTable.finalY+22;if(y>760){doc.addPage();y=50}
+    doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...roxo);doc.text(t,40,y);
+    doc.autoTable({...head,startY:y+6,head:[cols],body:rows.length?rows:[['Nenhum registro']],...(extra||{})});
+  };
+  sec('Vendas',['Data','Cliente','Peças','Total','Pago','Falta'],D.G.map(g=>[fdata(g.data),g.cliente||'Sem nome',g.pecas,num(g.total),num(g.recebido),num(g.saldo)]),{columnStyles:{2:{halign:'right'},3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}}});
+  const det=[];for(const g of D.G)for(const l of g.linhas){const i=itemById(l.item);det.push([fdata(g.data),g.cliente||'Sem nome',i?.codigo||'',i?.nome||'(removido)',l.qtd,num(l.preco),num(l.qtd*l.preco)])}
+  sec('Peças vendidas (detalhe)',['Data','Cliente','Código','Peça','Qtd','Preço','Total'],det,{styles:{fontSize:8},columnStyles:{4:{halign:'right'},5:{halign:'right'},6:{halign:'right'}}});
+  const pg=D.G.flatMap(g=>g.pagos.map(p=>[fdata(p.data),g.cliente||'Sem nome',p.forma,num(p.valor)]));
+  sec('Pagamentos recebidos',['Data','Cliente','Forma','Valor'],pg,{columnStyles:{3:{halign:'right'}}});
+  sec('Peças que sobraram (devolver)',['Código','Peça','Qtd','Preço'],D.sobras.map(i=>[i.codigo||'',i.nome,saldo(i),num(i.preco)]),{styles:{fontSize:8},columnStyles:{2:{halign:'right'},3:{halign:'right'}}});
+  const n=doc.getNumberOfPages();for(let k=1;k<=n;k++){doc.setPage(k);doc.setFontSize(8);doc.setTextColor(120);doc.text('Página '+k+' de '+n,W-40,820,{align:'right'})}
+  return doc.output('blob');
+}
+function fecharAcerto(){
+  const D=dadosAcerto(),T=D.T;
+  const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;padding:20px;z-index:9;overflow:auto';
+  o.innerHTML='<div class="card" style="width:100%;max-width:360px;margin:0"><h3>Fechar acerto</h3><div id="ac-r" class="sub" style="line-height:1.6"></div><div class="actions" style="flex-wrap:wrap;margin-top:10px"><button id="ac-pdf">Baixar PDF</button><button class="sec" id="ac-copy">Copiar resumo</button></div><div class="sub" id="ac-s" style="margin-top:8px">Baixe o PDF (ou copie o resumo) antes de apagar.</div><div class="actions"><button class="del" id="ac-del" disabled style="opacity:.45">Apagar esta maleta do app</button></div><div class="actions"><button class="sec" id="ac-n">Voltar</button></div></div>';
+  document.body.appendChild(o);
+  o.querySelector('#ac-r').innerHTML='<b>'+esc(D.m.nome)+'</b><br>Vendido: <b>'+brl(T.bruto)+'</b> · Comissão ('+T.pct+'%): <b>'+brl(T.lucro)+'</b><br>Enviar à '+esc(db.cfg.nome)+': <b>'+brl(T.aPagarMarca)+'</b><br>A receber de clientes: '+brl(T.receber)+'<br>Peças que sobraram: '+D.pecasS;
+  const lib=()=>{o.querySelector('#ac-del').disabled=false;o.querySelector('#ac-del').style.opacity=1};
+  o.querySelector('#ac-n').onclick=()=>o.remove();
+  o.querySelector('#ac-pdf').onclick=async()=>{
+    let blob;try{blob=gerarPDF()}catch(e){return toast('Não consegui gerar o PDF agora. Use "Copiar resumo".')}
+    let dl;try{dl=await claude.use('downloads')}catch{}
+    if(!dl)return toast('Download indisponível aqui. Use "Copiar resumo".');
+    try{await dl.save({filename:'acerto-'+D.m.nome.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.pdf',data:blob});o.querySelector('#ac-s').textContent='PDF salvo ✔ Agora você já pode apagar a maleta do app.';lib()}
+    catch(e){toast(e&&e.code==='declined'?'Download cancelado.':'Não consegui salvar o PDF. Use "Copiar resumo".')}
+  };
+  o.querySelector('#ac-copy').onclick=()=>navigator.clipboard.writeText(textoAcerto()).then(()=>{o.querySelector('#ac-s').textContent='Resumo copiado ✔ Cole numa nota antes de apagar.';lib();toast('Resumo copiado!')}).catch(()=>toast('Não consegui copiar.'));
+  o.querySelector('#ac-del').onclick=()=>{if(o.querySelector('#ac-del').disabled)return;ask('Apagar "'+D.m.nome+'" do app? Vendas, pagamentos e peças desta maleta serão removidos.',()=>{
+    db.maletas=db.maletas.filter(m=>m.id!==db.ativa);
+    if(!db.maletas.length)db.maletas.push({id:uid(),nome:'Nova maleta',criada:Date.now(),itens:[],vendas:[],pagamentos:[]});
+    db.ativa=db.maletas[0].id;o.remove();tab='resumo';save();render();toast('Acerto fechado e maleta apagada.')})};
+}
 window.in_=null;
-const _r=render;render=function(){_r();window.in_=document.getElementById('in');refreshPend()};
+const _r=render;render=function(){_r();window.in_=document.getElementById('in');document.getElementById('app').insertAdjacentHTML('afterbegin',barraMaleta());refreshPend()};
 render();
 </script>
 </body>
