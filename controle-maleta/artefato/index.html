@@ -51,7 +51,19 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let loadLocal=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch{return null}};
 let db=loadLocal()||{cfg:{nome:'Mellis',faixas:[{min:200,pct:30},{min:400,pct:35},{min:600,pct:40},{min:800,pct:45},{min:1000,pct:50}]},itens:[],vendas:[]};
-db.cfg.faixas=db.cfg.faixas||[{min:200,pct:30},{min:400,pct:35},{min:600,pct:40},{min:800,pct:45},{min:1000,pct:50}];
+function normalizar(d){
+  d.cfg=d.cfg||{nome:'Mellis'};d.itens=d.itens||[];d.vendas=d.vendas||[];
+  d.cfg.faixas=d.cfg.faixas||[{min:200,pct:30},{min:400,pct:35},{min:600,pct:40},{min:800,pct:45},{min:1000,pct:50}];
+  d.pagamentos=d.pagamentos||[];
+  if(!d.mig){ // vendas antigas marcadas como pagas viram um pagamento
+    const por=new Map();
+    for(const v of d.vendas)if(v.pago){const k=v.grp||v.id;const q=por.get(k)||{valor:0,data:v.data,forma:v.forma};q.valor+=v.qtd*v.preco;por.set(k,q)}
+    for(const [k,q] of por)d.pagamentos.push({id:uid(),key:k,valor:q.valor,forma:q.forma||'Pix',data:q.data});
+    d.mig=1;
+  }
+  return d;
+}
+normalizar(db);
 let remote=null,saveT=null;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}
   clearTimeout(saveT);saveT=setTimeout(async()=>{if(remote)try{await remote.set({json:JSON.stringify(db),at:Date.now()});setSync('✔ salvo na sua conta')}catch{setSync('⚠ não consegui salvar online')}},400)};
@@ -62,7 +74,7 @@ function ask(m,fn){const o=document.createElement('div');o.style.cssText='positi
   o.querySelector('p').textContent=m;o.querySelector('#n').onclick=()=>o.remove();o.querySelector('#y').onclick=()=>{o.remove();fn()};document.body.appendChild(o)}
 (async()=>{try{const u=await claude.use('user'),d=await claude.use('db');if(!u||!d)return setSync('salvo só neste aparelho');
   const id=await u.id();const ref=d.doc('data/users/'+id+'/maleta/estado');const snap=await ref.get();
-  if(snap.exists){try{db=JSON.parse(snap.data().json);db.cfg.faixas=db.cfg.faixas||[];try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}render()}catch{}remote=ref;setSync('✔ salvo na sua conta')}
+  if(snap.exists){try{db=normalizar(JSON.parse(snap.data().json));try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}render()}catch{}remote=ref;setSync('✔ salvo na sua conta')}
   else if(snap.metadata&&snap.metadata.fromCache){setSync('sem conexão com a conta')}
   else{remote=ref;save()}
 }catch{setSync('salvo só neste aparelho')}})();
@@ -159,13 +171,17 @@ const pctDe=b=>faixas().filter(f=>b>=f.min).pop()?.pct||0;
 const proxima=b=>faixas().find(f=>b<f.min);
 const itemById=id=>db.itens.find(i=>i.id===id);
 
+const r2=x=>Math.round(x*100)/100;
+function vendasAgr(){
+  const m=new Map();
+  for(const v of db.vendas){const k=v.grp||v.id;let g=m.get(k);if(!g){g={key:k,linhas:[],data:v.data,cliente:v.cliente,forma:v.forma,total:0,pecas:0};m.set(k,g)}g.linhas.push(v);g.total+=v.qtd*v.preco;g.pecas+=v.qtd}
+  for(const g of m.values()){g.pagos=db.pagamentos.filter(p=>p.key===g.key).sort((a,b)=>a.data-b.data);g.recebido=r2(g.pagos.reduce((a,p)=>a+p.valor,0));g.total=r2(g.total);g.saldo=Math.max(0,r2(g.total-g.recebido))}
+  return [...m.values()].sort((a,b)=>b.data-a.data);
+}
 function totais(){
   let bruto=0,receber=0;
-  for(const v of db.vendas){
-    const t=v.qtd*v.preco;
-    bruto+=t;
-    if(!v.pago)receber+=t;
-  }
+  for(const v of db.vendas)bruto+=v.qtd*v.preco;
+  for(const g of vendasAgr())receber+=g.saldo;
   const pct=pctDe(bruto),lucro=bruto*pct/100;
   const estoque=db.itens.reduce((s,i)=>s+saldo(i)*i.preco,0);
   return{bruto,lucro,pct,receber,aPagarMarca:bruto-lucro,estoque};
@@ -173,7 +189,7 @@ function totais(){
 
 function render(){
   const T=totais();
-  const nav=[['resumo','📊','Resumo'],['vender','🛍️','Vender'],['maleta','👜','Maleta'],['fiado','⏳','A receber'],['config','⚙️','Ajustes']];
+  const nav=[['resumo','📊','Resumo'],['vender','🛍️','Vender'],['vendas','🧾','Vendas'],['maleta','👜','Maleta'],['config','⚙️','Ajustes']];
   document.getElementById('nav').innerHTML=nav.map(([k,e,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${e}<br>${l}</button>`).join('');
   const el=document.getElementById('app');
   if(tab==='resumo')el.innerHTML=`
@@ -181,11 +197,11 @@ function render(){
     <div class="card kpi hl"><small>Total vendido</small><b>${brl(T.bruto)}</b></div>
     <div class="card kpi"><small>Minha comissão (${T.pct}%)</small><b>${brl(T.lucro)}</b></div>
     <div class="card kpi"><small>A pagar à ${esc(db.cfg.nome)}</small><b>${brl(T.aPagarMarca)}</b></div>
-    <div class="card kpi"><small>A receber de clientes</small><b>${brl(T.receber)}</b></div>
+    <div class="card kpi" onclick="vfiltro='receber';go('vendas')" style="cursor:pointer"><small>A receber de clientes ›</small><b>${brl(T.receber)}</b></div>
    </div>
    <div class="card kpi"><small>Faixa de comissão</small><b>${T.pct}%</b>${(n=>n?`<div class="sub">Faltam ${brl(n.min-T.bruto)} para chegar a ${n.pct}%</div>`:'<div class="sub">Faixa máxima atingida 🎉</div>')(proxima(T.bruto))}</div>
    <div class="card kpi"><small>Valor ainda na maleta (preço de venda)</small><b>${brl(T.estoque)}</b></div>
-   <div class="card"><h3>Últimas vendas</h3>${db.vendas.slice(-8).reverse().map(vendaRow).join('')||'<div class="empty">Nenhuma venda ainda.</div>'}</div>`;
+   <div class="card"><h3>Últimas vendas</h3>${vendasAgr().slice(0,5).map(g=>vendaCard(g,false)).join('')||'<div class="empty">Nenhuma venda ainda.</div>'}<div class="actions"><button class="sec" onclick="vfiltro='todas';go('vendas')">Ver todas as vendas</button></div></div>`;
   if(tab==='vender'){
     const tc=carrinho.reduce((a,l)=>({v:a.v+l.qtd*l.preco,n:a.n+l.qtd}),{v:0,n:0});
     el.innerHTML=`<div class="card"><h3>Adicionar peça à venda</h3>
@@ -199,6 +215,7 @@ function render(){
     <div class="row"><b>Total (${tc.n} peças)</b><b>${brl(tc.v)}</b></div>
     <label>Cliente</label><input id="vc" placeholder="Nome da cliente" value="${esc(vcli)}" oninput="vcli=this.value">
     <label>Pagamento</label><select id="vf" onchange="vfor=this.value">${['Pix','Dinheiro','Cartão','Fiado (a receber)'].map(o=>`<option${o===vfor?' selected':''}>${o}</option>`).join('')}</select>
+    <label>Já recebi agora (R$) — deixe vazio para: tudo, ou nada se for fiado</label><input id="vr" type="number" step="0.01" inputmode="decimal" value="${vrec}" oninput="vrec=this.value">
     <div class="actions"><button onclick="vender()">Registrar venda · ${brl(tc.v)}</button></div></div>`:''}
     ${db.itens.length?'':'<div class="empty">Cadastre os produtos na aba Maleta primeiro.</div>'}`;
     fillPreco();
@@ -218,9 +235,11 @@ function render(){
      <div class="actions"><button onclick="salvarItem()">${e?'Salvar':'Adicionar'}</button>${e?'<button class="sec" onclick="editId=null;render()">Cancelar</button>':''}</div></div>
      <div class="card"><h3>Itens da maleta</h3>${db.itens.length?`<div class="sub" style="margin:-4px 0 6px">Recebido: ${db.itens.reduce((a,i)=>a+i.qtd,0)} peças · ${brl(db.itens.reduce((a,i)=>a+i.qtd*i.preco,0))}</div>`:''}${db.itens.map(i=>{const s=saldo(i);return`<div class="row"><div><b>${esc(i.nome)}</b>${i.codigo?`<div class="sub">Cód. ${esc(i.codigo)}</div>`:''}<div class="sub">${brl(i.preco)} · vendidos ${vendido(i)} de ${i.qtd}</div></div><div style="text-align:right"><span class="pill ${s===0?'low':s<=1?'warn':'ok'}">${s} restam</span><div class="actions" style="justify-content:flex-end"><button class="sec" onclick="editId='${i.id}';render();scrollTo(0,0)">✏️</button><button class="del" onclick="delItem('${i.id}')">🗑</button></div></div></div>`}).join('')||'<div class="empty">Maleta vazia.</div>'}</div>`;
   }
-  if(tab==='fiado'){
-    const p=db.vendas.filter(v=>!v.pago);
-    el.innerHTML=`<div class="card"><h3>A receber — ${brl(T.receber)}</h3>${p.map(v=>vendaRow(v,true)).join('')||'<div class="empty">Ninguém te devendo 🎉</div>'}</div>`;
+  if(tab==='vendas'){
+    el.innerHTML=`<div class="card"><h3>Vendas</h3>
+      <input id="vbusca" placeholder="Buscar por cliente" value="${esc(vbusca)}" oninput="vbusca=this.value;atualizaLista()" autocomplete="off">
+      <div class="actions" style="margin:8px 0 0">${[['todas','Todas'],['receber','A receber'],['pagas','Pagas']].map(([k,l])=>`<button class="${vfiltro===k?'':'sec'}" onclick="vfiltro='${k}';render()">${l}</button>`).join('')}</div></div>
+      <div id="vlista">${listaVendas()}</div>`;
   }
   if(tab==='config')el.innerHTML=`<div class="card"><h3>Ajustes</h3>
     <label>Nome da marca</label><input id="cn" value="${esc(db.cfg.nome)}">
@@ -238,11 +257,44 @@ function render(){
     <div class="sub" style="margin-top:12px">Para cadastrar tudo de novo a partir do romaneio, apague a maleta e as vendas.</div>
     <div class="actions"><button class="del" onclick="recomecar()">Apagar maleta e vendas</button></div></div>`;
 }
-function vendaRow(v,btn){
-  const i=itemById(v.item);
-  return`<div class="row"><div><b>${esc(i?.nome||'(removido)')}</b> ×${v.qtd}<div class="sub">${esc(v.cliente||'sem nome')} · ${v.forma} · ${new Date(v.data).toLocaleDateString('pt-BR')}</div></div>
-  <div style="text-align:right"><b>${brl(v.qtd*v.preco)}</b><div class="actions" style="justify-content:flex-end">${v.pago?'<span class="pill ok">pago</span>':`<button class="sec" onclick="receber('${v.id}')">Recebi</button>`}<button class="del" onclick="delVenda('${v.id}')">🗑</button></div></div></div>`;
+let vfiltro='todas',vbusca='',abertas={};
+function vendasFiltradas(){
+  const q=vbusca.trim().toLowerCase();
+  return vendasAgr().filter(g=>(vfiltro==='todas'||(vfiltro==='receber'?g.saldo>0:g.saldo===0))&&(!q||(g.cliente||'').toLowerCase().includes(q)));
 }
+function listaVendas(){
+  const L=vendasFiltradas();
+  const t=L.reduce((a,g)=>({n:a.n+1,tot:a.tot+g.total,rec:a.rec+g.recebido,sal:a.sal+g.saldo}),{n:0,tot:0,rec:0,sal:0});
+  return (L.length?`<div class="card kpi"><small>${t.n} venda(s) · vendido ${brl(t.tot)} · recebido ${brl(t.rec)}</small><b>${brl(t.sal)}</b><div class="sub">ainda a receber</div></div>`:'')+(L.map(g=>vendaCard(g,true)).join('')||'<div class="card empty">Nenhuma venda encontrada.</div>');
+}
+function atualizaLista(){const e=document.getElementById('vlista');if(e)e.innerHTML=listaVendas()}
+function vendaCard(g,acoes){
+  const nomes=g.linhas.map(l=>{const i=itemById(l.item);return(i?i.nome:'(removido)')+(l.qtd>1?' ×'+l.qtd:'')});
+  const resumo=nomes.slice(0,2).join(', ')+(nomes.length>2?' +'+(nomes.length-2):'');
+  const ab=!!abertas[g.key];
+  return`<div class="card"><div class="row" style="border:0;padding:0"><div><b>${esc(g.cliente||'Sem nome')}</b><div class="sub">${new Date(g.data).toLocaleDateString('pt-BR')} · ${g.pecas} peça(s)</div></div><div style="text-align:right"><b>${brl(g.total)}</b><div>${g.saldo>0?`<span class="pill ${g.recebido>0?'warn':'low'}">${g.recebido>0?'pagou '+brl(g.recebido)+' · ':''}falta ${brl(g.saldo)}</span>`:'<span class="pill ok">pago</span>'}</div></div></div>
+    <div class="sub" style="margin-top:6px">${esc(resumo)}</div>
+    ${acoes?`<div class="actions">${g.saldo>0?`<button onclick="pagar('${g.key}')">Receber</button>`:''}<button class="sec" onclick="abertas['${g.key}']=!abertas['${g.key}'];atualizaLista()">${ab?'Ocultar':'Detalhes'}</button><button class="del" onclick="delVenda('${g.key}')">🗑</button></div>`:''}
+    ${acoes&&ab?`<div style="margin-top:8px">${g.linhas.map(l=>{const i=itemById(l.item);return`<div class="row"><div>${esc(i?.nome||'(removido)')}<div class="sub">${i?.codigo?'Cód. '+esc(i.codigo)+' · ':''}${l.qtd} × ${brl(l.preco)}</div></div><b>${brl(l.qtd*l.preco)}</b></div>`}).join('')}
+      <div class="sub" style="margin:8px 0 2px"><b>Pagamentos</b></div>${g.pagos.map(p=>`<div class="row"><div>${esc(p.forma)}<div class="sub">${new Date(p.data).toLocaleDateString('pt-BR')}</div></div><div style="text-align:right"><b>${brl(p.valor)}</b> <button class="del" style="padding:4px 8px" onclick="delPagto('${p.id}')">✕</button></div></div>`).join('')||'<div class="sub">Nenhum pagamento ainda.</div>'}</div>`:''}</div>`;
+}
+function pagar(key){
+  const g=vendasAgr().find(x=>x.key===key);if(!g)return;
+  const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;padding:20px;z-index:9';
+  o.innerHTML='<div class="card" style="width:100%;max-width:340px;margin:0"><h3>Receber pagamento</h3><div class="sub" id="pg-i"></div><label>Valor recebido (R$)</label><input id="pg-v" type="number" step="0.01" inputmode="decimal"><label>Forma</label><select id="pg-f"><option>Pix</option><option>Dinheiro</option><option>Cartão</option></select><div class="actions"><button class="sec" id="pg-n">Cancelar</button><button id="pg-y">Registrar</button></div></div>';
+  document.body.appendChild(o);
+  o.querySelector('#pg-i').textContent=(g.cliente||'Sem nome')+' · falta '+brl(g.saldo);
+  const iv=o.querySelector('#pg-v');iv.value=g.saldo;
+  o.querySelector('#pg-n').onclick=()=>o.remove();
+  o.querySelector('#pg-y').onclick=()=>{
+    const v=r2(parseFloat(iv.value)||0);
+    if(!(v>0))return toast('Digite o valor recebido');
+    if(v>g.saldo+0.005)return toast('Maior que o que falta ('+brl(g.saldo)+')');
+    db.pagamentos.push({id:uid(),key,valor:v,forma:o.querySelector('#pg-f').value,data:Date.now()});
+    o.remove();save();abertas[key]=true;render();toast('Pagamento registrado!');
+  };
+}
+function delPagto(id){ask('Apagar este pagamento?',()=>{db.pagamentos=db.pagamentos.filter(p=>p.id!==id);save();render()})}
 function go(t){tab=t;editId=null;render();scrollTo(0,0)}
 function opcoesVenda(q){
   q=q.trim().toLowerCase();
@@ -257,7 +309,7 @@ function filtrarVenda(){
   fillPreco();
 }
 function fillPreco(){const s=document.getElementById('vi');if(!s)return;if(!s.value){const p=document.getElementById('vp');if(p)p.value='';return}document.getElementById('vp').value=itemById(s.value).preco}
-let carrinho=[],vcli='',vfor='Pix';
+let carrinho=[],vcli='',vfor='Pix',vrec='';
 function addCarrinho(){
   const id=vi.value;if(!id)return toast('Escolha um produto');
   const i=itemById(id),q=parseInt(vq.value)||0;
@@ -270,9 +322,13 @@ function addCarrinho(){
 function rmCarrinho(k){carrinho.splice(k,1);render()}
 function vender(){
   if(!carrinho.length)return toast('Adicione ao menos uma peça');
-  const grp=uid(),forma=vfor,pago=!forma.startsWith('Fiado'),cliente=vcli.trim(),data=Date.now();
-  for(const l of carrinho)db.vendas.push({id:uid(),grp,item:l.item,qtd:l.qtd,preco:l.preco,cliente,forma,pago,data});
-  carrinho=[];vcli='';vfor='Pix';
+  const grp=uid(),forma=vfor,fiado=forma.startsWith('Fiado'),cliente=vcli.trim(),data=Date.now();
+  const total=r2(carrinho.reduce((a,l)=>a+l.qtd*l.preco,0));
+  let rec=vrec===''?(fiado?0:total):r2(parseFloat(vrec)||0);
+  if(rec>total+0.005)return toast('O valor recebido é maior que o total da venda ('+brl(total)+')');
+  for(const l of carrinho)db.vendas.push({id:uid(),grp,item:l.item,qtd:l.qtd,preco:l.preco,cliente,forma,data});
+  if(rec>0)db.pagamentos.push({id:uid(),key:grp,valor:rec,forma:fiado?'Entrada':forma,data});
+  carrinho=[];vcli='';vfor='Pix';vrec='';
   save();tab='resumo';render();toast('Venda registrada!');
 }
 function salvarItem(){
@@ -282,12 +338,11 @@ function salvarItem(){
   editId=null;save();render();
 }
 function delItem(id){if(db.vendas.some(v=>v.item===id))return toast('Esse produto tem vendas. Apague as vendas antes.');ask('Remover produto?',()=>{db.itens=db.itens.filter(i=>i.id!==id);save();render()})}
-function delVenda(id){ask('Apagar esta venda? O item volta para a maleta.',()=>{db.vendas=db.vendas.filter(v=>v.id!==id);save();render()})}
-function receber(id){const v=db.vendas.find(v=>v.id===id);db.vendas.filter(x=>x===v||(v.grp&&x.grp===v.grp)).forEach(x=>x.pago=true);save();render()}
+function delVenda(key){ask('Apagar esta venda e os pagamentos dela? As peças voltam para a maleta.',()=>{db.vendas=db.vendas.filter(v=>(v.grp||v.id)!==key);db.pagamentos=db.pagamentos.filter(p=>p.key!==key);save();render()})}
 function salvarCfg(){db.cfg.nome=cn.value.trim()||'Mellis';const m=[...document.querySelectorAll('.fm')],q=[...document.querySelectorAll('.fp')];
   db.cfg.faixas=m.map((x,k)=>({min:parseFloat(x.value),pct:parseFloat(q[k].value)})).filter(f=>f.min>=0&&f.pct>=0);save();render();toast('Salvo!')}
 function exportar(){navigator.clipboard.writeText(JSON.stringify(db)).then(()=>toast('Backup copiado! Cole numa nota.')).catch(()=>toast('Não consegui copiar'))}
-function importar(){try{const d=JSON.parse(document.getElementById('bk').value);if(!d.itens||!d.vendas)throw 0;db=d;save();render();toast('Restaurado!')}catch{toast('Texto de backup inválido')}}
+function importar(){try{const d=JSON.parse(document.getElementById('bk').value);if(!d.itens||!d.vendas)throw 0;db=normalizar(d);save();render();toast('Restaurado!')}catch{toast('Texto de backup inválido')}}
 const ROM87609=[["1896744","TORN C/ CORAÇÃO VASADO E ESTRELINHA ZI",75.0,1],["1896742","TORN C/ ESTRELINHA ZIRCONIA BRANCO",65.0,1],["1886410","TORN C/ CORAÇÃO E RODINHA ZIRCONIAS BR",65.0,1],["1888583","TORN C/ CORAÇÃOZINHO PEQUENO ZIRCONIA",52.0,1],["1896597","PUL CONCHA C/ DUAS ZIRCONIAS BRANCO",95.0,1],["1887736","PUL QUADRADO ZIRCONIA C/ DOIS CORAÇÕES",59.0,1],["1890765","PUL C/ FLORZINHA ZIRCONIAS BRANCO",52.0,1],["1884964","PUL TRANÇADA FINA BRANCO",110.0,1],["1894909","PUL C/ ZIRCONIA BRANCO",58.0,1],["1892207","PUL OVAIS BRANCO",62.0,1],["1896586","PUL C/ CORAÇÃO BRANCO",69.0,1],["1893627","PUL C/ DOIS CORAÇÕES E ZIRCONIA BRANCO",79.0,1],["1887782","PUL DUPLA C/ CORAÇÃO VASADO ZIRCONIAS",69.0,1],["1892522","PUL C/ CINCO OLHO GREGOS BRANCO",69.0,1],["1895396","PUL C/ ELOS VASADOS E ZIRCONIA BRANCO",85.0,1],["1895317","PUL LOSANGOS C/ TRES CORAÇÕES BRANCO",120.0,1],["1890437","PUL C/ CORAÇÃO VASADO E ZIRCONIAS BRAN",65.0,1],["1895326","PUL C/ PENTACONO E ESTRELINHA BRANCA",55.0,1],["1888658","PUL C/ CORAÇÃO E FÉ BRANCO",62.0,1],["1893337","PUL C/ GOTAS BRANCA",79.0,1],["1887678","COR ELINHOS 60CM BRANCO",49.0,2],["1875711","COR ELINHOS BRANCO",32.0,1],["1896225","CHOKER C/ OVAIS VASADOS BRANCO",110.0,1],["1884966","CHOKER LAMINADA C/ ELOS BRANCO",170.0,1],["1893821","CHOKER VIRGINIA PEQUENO PRETO BRANCO",95.0,1],["1896227","CHOKER C/ TRIANGULOS E ZIRCONIAS BRANC",110.0,1],["1888489","CHOKER VIRGINIA C/ ZIRCONIAS BRANCO",110.0,1],["1891308","CHOKER C/ ZIRCONIA E ARGOLAS BRANCO",62.0,1],["1891734","TORN C/ BORBOLETINHA",98.0,1],["1885465","TORN C/ BORBOLETINHA",79.0,1],["1892255","TORN ESTRELINHA ZIRCONIA",92.0,1],["1887382","TORN C/ TRES GOTAS ZIRCONIAS",105.0,1],["1885527","PUL CORAÇÃO VASADO C/ ZIRCONIA",59.0,1],["1885951","PUL C/ CRUZ E NSRA",95.0,1],["1879032","PUL TORCIDA C/ ZIRCONIAS",110.0,1],["1886211","PUL BOLINHAS C/ DIVINO",72.0,1],["1892511","PUL VIRGINIA",130.0,1],["1892535","PUL C/ QUATRO NAVETES ZIRCONIAS",145.0,1],["1889665","PUL C/ ESTRELA ZIRCONIAS",95.0,1],["1891480","PUL DUPLA C/ ARGOLA E FLOR",118.0,1],["1887703","PUL DUPLA C/ CORAÇÃO OLHO GREGO",95.0,1],["1890423","PUL C/ CORAÇÃO E MENINA ZIRCONIAS",139.0,1],["1891492","PUL C/ ARGOLINHA E CORAÇÃO ZIRCONIAS",98.0,1],["1890043","PUL C/ CORAÇÃO VASADO E ZIRCONIAS",98.0,1],["1894458","PUL C/ GOTINHAS BRANCO",65.0,1],["1896202","CHOKER C/ ESTRELINHA ZIRCONIA",115.0,1],["1883044","COR C/ CADEADO",95.0,1],["1889073","CHOKER C/ OVAIS ZIRCONIAS",110.0,1],["1890546","COR C/ CORAÇÕES VASADOS E ZIRCONIAS",130.0,1],["1893998","COR C/ RETANGULO ZIRCONIAS",150.0,1],["1891674","AN CORAÇÃOZINHO C/ INFINITOS BRANCO",59.0,1],["1894005","AN TREVINHO C/ ZIRCONIAS BRANCO",65.0,1],["1890839","AN APARADOR C/ ZIRCONIAS BRANCO",68.0,1],["1896825","AN ZIRCONIAS BRANCO",62.0,1],["1893535","AN DUPLO C/ NAVETES E CORAÇÃOZINHO BRA",85.0,1],["1894020","AN DUPLO C/ TREVO BRANCO",72.0,1],["1894014","AN MEIA ALIANÇA C/ NAVETES BRANCA",69.0,1],["1894024","AN C/ DOIS LAÇOS ZIRCONIAS BRANCO",82.0,2],["1895423","AN APARADOR DUPLO C/ ZIRCONIAS BRANCO",79.0,1],["1895164","AN ZIG ZAG DUPLO C/ ZIRCONIAS BRANCO",75.0,1],["1895004","AN DUAS ONDINHAS C/ DUAS PEDRINHAS BRA",59.0,1],["1895927","AN CORAÇÃO VASADO C/ ZIRCONIAS BRANCO",69.0,1],["1895427","AN VASADO C/ TRES ZIRCONIAS BRANCO",79.0,1],["1894998","AN REDONDO C/ ZIRCONIAS BRANCO",80.0,1],["1894323","AN OVALZINHOS C/ ZIRCONIAS BRANCO",65.0,1],["1895885","AN QUADRADO C/ ZIRCONIAS",159.0,1],["1892395","AN ORGANICO C/ ZIRCONIAS",189.0,1],["1886793","AN LOSANGO VASADO ZIRCONIAS",79.0,1],["1884684","AN OLHO GREGO ZIRCONIAS",85.0,1],["1882738","AN ENCONTRADO C/ ZIRCONIAS",69.0,1],["1887583","AN CORAÇÃO VASADO PEQUENO",69.0,1],["1881261","AN MENINO",63.0,1],["1883048","AN CORACAO VASADO",85.0,1],["1889516","PING LETRA C/ ZIRCONIAS",52.0,1],["1883099","PING GOTINHA",28.0,1],["1881614","PING SÃO BENTO C/ ZIRCONIAS BRANCO",62.0,1],["1889517","PING LETRA C/ ZIRCONIAS BRANCO",42.0,2],["1888060","PING MENINO(A) C/ ZIRCONIAS COLORIDO BRA",49.0,1],["1880042","PING CORAÇÃO C/ ZIRCONIAS",32.0,1],["1883094","PING LETRA BRANCO",24.0,1],["1882263","PING PONTO DE LUZ ZIRCONIA MAIOR",35.0,1],["1883958","AN FALANGE C/ ZIRCONIA",38.0,3],["1883959","AN FALANGE C/ ZIRCONIA BRANCO",25.0,1],["1885099","AN FALANGE",35.0,2],["1883210","BR ARGOLINHA ZIRCONIAS BRANCO188",59.0,1],["1885886","BR ARGOLINHA MEDIA C/ ZIRCONIAS BRANCO",79.0,1],["1887929","BR ARGOLINHA PENTAGONO BRANCO",28.0,1],["1884633","BR ARGOLINHA CORACAO ZIRCONIAS BRANCO",59.0,1],["1893087","BR ARGOLINHA CORAÇÃO MEDIA BRANCO",49.0,1],["1889909","BR MEIA ARGOLA C/ ZIRCONIAS BRANCO",69.0,1],["1883196","BR ARGOLINHA PEQUENA ZIRCONIAS BRANCO",59.0,1],["1892044","BR ARGOLINHA VASADINHA BRANCO",32.0,1],["1893074","BR ARGOLINHA MEDIA C/ ZIRCONIAS BRANCO",95.0,1],["1879502","BR ARGOLINHA C/ ZIRCONIAS PEQUENA BRAN",42.0,1],["1892111","BR ARGOLINHA VASADINHA BRANCA",42.0,1],["1888778","BR ARGOLINHA GROSSINHA PEQUENA BRANC",39.0,1],["1886585","BR ARGOLINHA PEQUENA LARGA BRANCA",39.0,1],["1886647","BR ARGOLINHA TRANÇADA MAIOR BRANCO",42.0,1],["1892052","BR ARGOLINHA C/ LAÇINHO BRANCO",49.0,1],["1895152","BR ARGOLINHA CORAÇÃO MEDIA BRANCO",52.0,1],["1894652","BR GOTA VASADA C/ TREVO ZIRCONIA BRANC",75.0,1],["1894654","BR CORAÇÕES BRANCO",68.0,1],["1891274","BR OVAL VASADO C/ ZIRCONIA BRANCO",49.0,1],["1889840","BR ZIRCONIA C/ CORRENTES BRANCO",52.0,1],["1894647","BR FLOR VASADA C/ ZIRCONIAS E ARGOLA BR",85.0,1],["1889895","BR TRES ZIRCONIAS BRANCO",52.0,1],["1891279","BR CORAÇÃO VASADO C/ CORAÇÃO ZIRCONIA",55.0,1],["1894661","BR DUAS GOTAS VASADAS BRANCA",75.0,1],["1884989","BR NSRA APARECIDA BRANCO",35.0,1],["1889844","BR CINCO ZIRCONIAS BRANCO",49.0,1],["1880308","BR BORBOLETA C/ ZIRCONIAS COLORIDAS BR",46.0,1],["1886826","BR GOTINHA ZIRCONIAS BRANCO",55.0,1],["1884591","BR ROSINHA C ZIRCONIAS BRANCO",32.0,1],["1891142","BR INFINITO C/ ZIRCONIAS BRANCO",52.0,1],["1885221","BR INFINITO C/ ZIRCONIAS BRANCO",45.0,1],["1884609","BR CORACAOZINHO ZIRCONIAS BRANCO",28.0,1],["1895301","BR CORAÇÃOZINHO C/ ZIRCONIA BRANCO",28.0,1],["1892998","BR INFINITO C/ ZIRCONIAS BRANCO",55.0,1],["1894270","BR CRUZ C/ ZIRCONIAS BRANCO",55.0,1],["1886840","BR CONCHINHA BRANCO",18.0,1],["1890358","BR CORAÇÃOZINHO C/ ZIRCONIAS TORTINHO",49.0,1],["1891944","BR VIRGINIA PEQUENO BRANCO",38.0,1],["1889752","BR REDONDO C/ ZIRCONIAS BRANCO",48.0,1],["1884669","BR CRUZINHA ZIRCONIAS BRANCO",28.0,1],["1884565","BR CORAÇÃO GRANDE BRANCO",63.0,1],["1885240","BR MEIA BORBOLETA C/ ZIRCONIAS BRANCO",39.0,1],["1886135","BR QUADRADO ZIRCONIAS BRANCO",69.0,1],["1885738","BR EAR CUFF ZIRCONIAS",95.0,1],["1889133","BR TRES ARGOLAS C/ CORRENTE",89.0,1],["1894615","BR DUAS GOTAS VASADAS",59.0,1],["1894609","BR RUELAS C/ ZIRCONIA",110.0,1],["1887480","BR GOTA RISCADINHA MAIOR",82.0,1],["1884123","BR PEDRA DOIS QUADRADOS",69.0,1],["1888781","BR ARGOLINHA",38.0,1],["1889906","BR ARGOLINHA C/ CORAÇÃO ZIRCONIAS",95.0,1],["1888773","BR ARGOLINHA C/ ESTRELINHA",35.0,1],["1885862","BR ARGOLINHA CORAÇÃO C/ ZIRCONIAS",65.0,1],["1885232","BR ARGOLINHA PEQUENA C/ ZIRCONIAS",52.0,1],["1885854","BR ARGOLINHA PEQUENA LARGA",42.0,1],["1884648","BR ARGOLINHA ZIRCONIAS",69.0,1],["1889902","BR ARGOLINHA C/ LACRES E ZIRCONIAS",69.0,1],["1879241","BR ARGOLINHA J COLORIDA",72.0,1],["1891141","BR INFINITO C/ ZIRCONIAS",62.0,1],["1889885","BR SOLITARIO ZIRCONIA",25.0,1],["1892493","BR DOIS CORAÇÕES C/ ZIRCONIAS",52.0,1],["1882271","BR LAÇINHO C/ ZIRCONIAS",42.0,1],["1882289","BR CORAÇÃO C/ ZIRCONIAS COLORIDAS",59.0,2],["1889737","BR CORACAO LADO ZIRCONIAS",69.0,1],["1892485","BR CORAÇÃOZINHO C/ ZIRCONIA",55.0,1],["1892471","BR FLORZINHA C/ ZIRCONIA",45.0,1],["1885682","BR DIVINO PEQUENO COLORIDO",52.0,1],["1882283","BR CHAVE C/ ZIRCONIAS",36.0,1],["1889735","BR CORACAO C/ ZIRCONIA",45.0,1],["1882273","BR REDONDO PEQUENO C/ PEDRAS COLORID",75.0,1]];
 function carregarRomaneio(){
   const msg=db.vendas.length?'Atualizar as peças do romaneio 87609? Suas vendas serão mantidas.':'Carregar as 154 peças do romaneio 87609? Isso substitui a maleta atual.';
@@ -297,8 +352,8 @@ function carregarRomaneio(){
     else for(const x of novos){const ex=db.itens.find(i=>i.codigo===x.codigo);if(ex)Object.assign(ex,x);else db.itens.push({id:uid(),...x})}
     save();tab='maleta';render();toast('Romaneio 87609 carregado: '+novos.length+' linhas, '+novos.reduce((a,x)=>a+x.qtd,0)+' peças.');
   })}
-function recomecar(){ask('Apagar TODOS os produtos e vendas? Não dá para desfazer.',()=>{db.itens=[];db.vendas=[];save();render()})}
-function novoAcerto(){ask('Fechar acerto? As vendas serão zeradas e o saldo vira a nova quantidade da maleta.',()=>{db.itens.forEach(i=>i.qtd=saldo(i));db.vendas=[];save();render()})}
+function recomecar(){ask('Apagar TODOS os produtos e vendas? Não dá para desfazer.',()=>{db.itens=[];db.vendas=[];db.pagamentos=[];save();render()})}
+function novoAcerto(){ask('Fechar acerto? As vendas serão zeradas e o saldo vira a nova quantidade da maleta.',()=>{db.itens.forEach(i=>i.qtd=saldo(i));db.vendas=[];db.pagamentos=[];save();render()})}
 window.in_=null;
 const _r=render;render=function(){_r();window.in_=document.getElementById('in');refreshPend()};
 render();
