@@ -3,36 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#7c3aed">
 <title>Minha Maleta</title>
 <meta name="claude:search" content="Aplicativo de controle de vendas para revendedora de joias com maleta. Cadastre os produtos, registre vendas, acompanhe fiados a receber, estoque restante e a comissão por faixa de total vendido. Visual lilás, pensado para celular. Também conhecido como controle de maleta ou caderno de vendas.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
+:root{--lilac:#b57edc;--soft:#f4ecfa;--mid:#e3d0f2;--purple:#4b1c71;--ink:#2a2330;--muted:#7a7283;--line:#ece6f1;--bg:#fbf9fd}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#faf5ff;color:#1f1535;padding-bottom:76px}
-header{background:#7c3aed;color:#fff;padding:16px;padding-top:max(16px,env(safe-area-inset-top));font-weight:700;font-size:18px}
+body{margin:0;font-family:Manrope,system-ui,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:76px;-webkit-font-smoothing:antialiased}
+header{position:relative;background:#fff;border-bottom:1px solid var(--line);color:var(--purple);padding:14px 16px;font-family:'Cormorant Garamond',Georgia,serif;font-weight:700;font-size:26px;letter-spacing:.5px}
+header small{display:block;font-family:Manrope,sans-serif;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--lilac);font-weight:700;margin-top:-2px}
 main{padding:14px;max-width:640px;margin:auto}
-.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #7c3aed22}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.kpi small{display:block;color:#6b5b8a;font-size:12px}.kpi b{font-size:20px}
-h3{margin:4px 0 10px;font-size:15px}
-label{display:block;font-size:12px;color:#6b5b8a;margin:8px 0 3px}
-input,select{width:100%;padding:11px;border:1px solid #d9ccf0;border-radius:10px;font-size:16px;background:#fff}
-button{border:0;border-radius:10px;padding:11px 14px;font-size:15px;font-weight:600;background:#7c3aed;color:#fff;cursor:pointer}
-button.sec{background:#ede9fe;color:#5b21b6}button.del{background:#fee2e2;color:#b91c1c}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #f0e9fb}
-.row:last-child{border:0}.sub{color:#6b5b8a;font-size:12px}
-.pill{font-size:11px;padding:2px 8px;border-radius:99px;background:#ede9fe;color:#5b21b6}
-.pill.warn{background:#fef3c7;color:#92400e}.pill.ok{background:#dcfce7;color:#166534}.pill.low{background:#fee2e2;color:#b91c1c}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #e5dcf5;padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;background:none;color:#6b5b8a;border-radius:0;font-size:12px;padding:12px 2px}
-nav button.on{color:#7c3aed;border-top:3px solid #7c3aed;padding-top:9px}
+.kpi small{display:block;color:var(--muted);font-size:12px;font-weight:600}.kpi b{font-family:'Cormorant Garamond',Georgia,serif;font-size:28px;color:var(--purple);line-height:1.1}
+.kpi.hl{background:var(--purple);border-color:var(--purple)}.kpi.hl small{color:var(--mid)}.kpi.hl b{color:#fff}
+h3{margin:4px 0 10px;font-family:'Cormorant Garamond',Georgia,serif;font-size:21px;color:var(--purple)}
+label{display:block;font-size:12px;color:var(--muted);font-weight:600;margin:8px 0 3px}
+input,select{width:100%;padding:11px;border:1px solid var(--mid);border-radius:12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink)}
+input:focus,select:focus{outline:2px solid var(--lilac);border-color:var(--lilac)}
+button{border:0;border-radius:12px;padding:11px 14px;font-size:14px;font-weight:700;font-family:inherit;background:var(--purple);color:#fff;cursor:pointer}
+button.sec{background:var(--soft);color:var(--purple)}button.del{background:#fde3e3;color:#9b2c2c}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}.sub{color:var(--muted);font-size:12px}
+.pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--mid);color:var(--purple)}
+.pill.warn{background:#fdf0d0;color:#8a5a00}.pill.ok{background:var(--soft);color:var(--purple)}.pill.low{background:#fde3e3;color:#9b2c2c}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:var(--muted);border-radius:0;font-size:11px;padding:12px 2px}
+nav button.on{color:var(--purple);border-top:3px solid var(--lilac);padding-top:9px}
 .actions{display:flex;gap:6px;margin-top:6px}
-.empty{text-align:center;color:#6b5b8a;padding:20px;font-size:14px}
+.empty{text-align:center;color:var(--muted);padding:20px;font-size:14px}
 .hide{display:none}
+.up{border:2px dashed var(--lilac);background:var(--soft);text-align:center;padding:18px;border-radius:16px;margin-bottom:12px}
+.up b{color:var(--purple)}
+.pr{display:grid;grid-template-columns:1fr 56px 78px 34px;gap:6px;margin-bottom:6px;align-items:center}
+.pr input{padding:8px;font-size:14px}.pr button{padding:8px}
 </style>
 </head>
 <body>
-<header>👜 Minha Maleta <span id="sync" style="float:right;font-size:11px;font-weight:400;opacity:.85;padding-top:5px"></span></header>
+<header>Minha Maleta<small>Universo GM · Mellis</small><span id="sync" style="position:absolute;right:14px;top:18px;font-family:Manrope,sans-serif;font-size:11px;font-weight:500;color:var(--muted)"></span></header>
 <main id="app"></main>
 <nav id="nav"></nav>
 <script>
@@ -57,7 +65,36 @@ function ask(m,fn){const o=document.createElement('div');o.style.cssText='positi
   else if(snap.metadata&&snap.metadata.fromCache){setSync('sem conexão com a conta')}
   else{remote=ref;save()}
 }catch{setSync('salvo só neste aparelho')}})();
-let tab='resumo',editId=null;
+let tab='resumo',editId=null,pend=null,lendo=false;
+const PROMPT=`Esta é a foto de um romaneio (lista de peças de uma maleta de joias/semijoias). Extraia TODAS as peças listadas.
+Responda SOMENTE com um array JSON, sem texto extra, no formato:
+[{"nome":"descrição da peça","codigo":"código ou referência, ou vazio","qtd":número de unidades,"preco":preço de venda unitário em reais como número}]
+Regras: se houver duas colunas de preço (custo e venda), use o preço de VENDA ao consumidor; se houver só um preço, use esse. Se a quantidade não aparecer, use 1. Use ponto como separador decimal. Não invente peças que não estejam na foto.`;
+async function reduzir(f){const bm=await createImageBitmap(f);const k=Math.min(1,1800/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',0.85))}
+async function lerRomaneio(ev){
+  const f=ev.target.files[0];ev.target.value='';if(!f)return;
+  let sample;try{sample=await claude.use('sample')}catch{}
+  if(!sample)return toast('Leitura de foto indisponível aqui.');
+  lendo=true;render();
+  try{
+    const blob=await reduzir(f);
+    const r=await sample.json(PROMPT,{images:[blob],modelTier:'default'});
+    const arr=Array.isArray(r)?r:(r&&r.itens)||[];
+    pend=arr.map(x=>({nome:String(x.nome||'').trim(),codigo:String(x.codigo||'').trim(),qtd:parseInt(x.qtd)||1,preco:parseFloat(x.preco)||0})).filter(x=>x.nome);
+    if(!pend.length){pend=null;toast('Não achei peças na foto. Tente de novo com a folha inteira e boa luz.')}
+  }catch(e){pend=null;toast('Não consegui ler a foto. Tente de novo com mais luz.')}
+  lendo=false;render();
+}
+function pedit(k,campo,v){pend[k][campo]=campo==='nome'?v:parseFloat(v)||0}
+function prem(k){pend.splice(k,1);if(!pend.length)pend=null;render()}
+function pcanc(){pend=null;render()}
+function pok(){
+  let n=0;
+  for(const x of pend){if(!x.nome||!(x.qtd>0))continue;
+    const ex=db.itens.find(i=>i.nome.toLowerCase()===x.nome.toLowerCase());
+    if(ex){ex.qtd+=x.qtd;if(x.preco)ex.preco=x.preco}else db.itens.push({id:uid(),nome:x.nome,qtd:x.qtd,preco:x.preco});n++}
+  pend=null;save();render();toast(n+' produtos cadastrados!');
+}
 
 const vendido=i=>db.vendas.filter(v=>v.item===i.id).reduce((s,v)=>s+v.qtd,0);
 const saldo=i=>i.qtd-vendido(i);
@@ -85,7 +122,7 @@ function render(){
   const el=document.getElementById('app');
   if(tab==='resumo')el.innerHTML=`
    <div class="grid">
-    <div class="card kpi"><small>Total vendido</small><b>${brl(T.bruto)}</b></div>
+    <div class="card kpi hl"><small>Total vendido</small><b>${brl(T.bruto)}</b></div>
     <div class="card kpi"><small>Minha comissão (${T.pct}%)</small><b>${brl(T.lucro)}</b></div>
     <div class="card kpi"><small>A pagar à ${esc(db.cfg.nome)}</small><b>${brl(T.aPagarMarca)}</b></div>
     <div class="card kpi"><small>A receber de clientes</small><b>${brl(T.receber)}</b></div>
@@ -103,7 +140,9 @@ function render(){
     ${db.itens.length?'':'<div class="empty">Cadastre os produtos na aba Maleta primeiro.</div>'}`,fillPreco();
   if(tab==='maleta'){
     const e=editId?itemById(editId):null;
-    el.innerHTML=`<div class="card"><h3>${e?'Editar produto':'Adicionar produto'}</h3>
+    el.innerHTML=(lendo?`<div class="up"><b>Lendo o romaneio…</b><div class="sub">Isso leva alguns segundos.</div></div>`:pend?`<div class="card"><h3>Confira as peças lidas</h3><div class="sub" style="margin-bottom:8px">Corrija o que estiver errado e confirme. Nome · qtd · preço</div>
+      ${pend.map((x,k)=>`<div class="pr"><input value="${esc(x.nome)}" oninput="pedit(${k},'nome',this.value)"><input type="number" inputmode="numeric" value="${x.qtd}" oninput="pedit(${k},'qtd',this.value)"><input type="number" step="0.01" inputmode="decimal" value="${x.preco}" oninput="pedit(${k},'preco',this.value)"><button class="del" onclick="prem(${k})">✕</button></div>`).join('')}
+      <div class="actions"><button onclick="pok()">Cadastrar ${pend.length} peças</button><button class="sec" onclick="pcanc()">Cancelar</button></div></div>`:`<div class="up"><b>📷 Cadastrar pela foto do romaneio</b><div class="sub" style="margin:4px 0 10px">Tire uma foto da folha inteira e eu cadastro as peças.</div><button onclick="document.getElementById('rom').click()">Enviar foto</button><input id="rom" type="file" accept="image/*" class="hide" onchange="lerRomaneio(event)"></div>`)+`<div class="card"><h3>${e?'Editar produto':'Adicionar produto'}</h3>
      <label>Nome do produto</label><input id="in" value="${esc(e?.nome)}">
      <div class="grid"><div><label>Quantidade recebida</label><input id="iq" type="number" inputmode="numeric" value="${e?.qtd??''}"></div>
      <div><label>Preço de venda</label><input id="ip" type="number" step="0.01" inputmode="decimal" value="${e?.preco??''}"></div></div>
