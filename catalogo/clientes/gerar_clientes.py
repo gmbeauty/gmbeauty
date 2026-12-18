@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera clientes/index.html (catalogo com carrinho -> WhatsApp) a partir de romaneio.json.
+"""Gera clientes/dados.json (pecas inicias). A pagina clientes/index.html (catalogo com carrinho -> WhatsApp) e escrita a mao. Fotos e estoque sao atualizados depois pelo modo administradora (#admin) da propria pagina.
 romaneio.json = lista de [codigo, nome do romaneio, preco, qtd]. Rodar: python3 gerar_clientes.py"""
 import json, re, pathlib
 d = pathlib.Path(__file__).parent
@@ -28,9 +28,6 @@ def bonito(n):
     return ' '.join(([t] if t else []) + out), (t or 'Outros')
 itens = [[c, *bonito(n), p, q] for c, n, p, q in raw]   # [codigo, nome, tipo, preco, qtd]
 if __name__ == '__main__':
-    for i in itens:
-        if len(raw[itens.index(i)][1]) >= 38: print(i[0], i[1])
-    tpl = open(d/'modelo.html', encoding='utf8').read()
-    data = json.dumps(itens, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
-    (d/'index.html').write_text(tpl.replace('/*ITENS*/[]', data).replace('__N__', str(len(itens))), encoding='utf8')
+    dados = {'itens': itens, 'fotos': {}, 'atualizado': 0}
+    (d/'dados.json').write_text(json.dumps(dados, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
     print('ok', len(itens), 'itens,', sum(i[4] for i in itens), 'pecas')

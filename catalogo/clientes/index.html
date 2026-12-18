@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Catálogo de Semijoias | Universo GM</title>
-<meta name="claude:search" content="Catálogo de semijoias com pulseiras, tornozeleiras, chokers, colares, anéis, brincos e pingentes, com preço de cada peça. A cliente busca, filtra por tipo, adiciona peças ao carrinho e envia o pedido inteiro pelo WhatsApp. Visual lilás e branco, pensado para celular, estilo vitrine de joalheria.">
+<meta name="claude:search" content="Catálogo de semijoias com pulseiras, tornozeleiras, chokers, colares, anéis, brincos e pingentes, com foto e preço de cada peça. A cliente busca, filtra por tipo, adiciona peças ao carrinho e envia o pedido inteiro pelo WhatsApp. Visual lilás e branco, pensado para celular, estilo vitrine de joalheria.">
 <style>
 :root{--l:#7b4fb8;--lc:#efe7fa;--ink:#2a2133;--mut:#6b5f78;--line:#ece6f1}
 *{box-sizing:border-box}
@@ -19,8 +19,11 @@ nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;justify-content:safe
 nav button{flex:none;border:1px solid var(--l);background:#fff;color:var(--l);border-radius:99px;padding:7px 14px;font:14px sans-serif;cursor:pointer}
 nav button.on{background:var(--l);color:#fff}
 main{max-width:760px;margin:auto;padding:12px}
-.card{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
-.info{min-width:0}.info b{display:block;font-size:16px;font-weight:600}.info small{font:12px sans-serif;color:var(--mut)}
+.card{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px}
+.card.off{opacity:.5}
+.foto{flex:none;width:76px;height:76px;border-radius:12px;background:var(--lc);display:flex;align-items:center;justify-content:center;font-size:26px;overflow:hidden;position:relative;cursor:default}
+.foto img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.info{flex:1;min-width:0}.info b{display:block;font-size:16px;font-weight:600}.info small{font:12px sans-serif;color:var(--mut)}
 .side{text-align:right;flex:none}.price{display:block;color:var(--l);font:700 17px sans-serif;margin-bottom:6px}
 button.add,.step button{border:0;cursor:pointer;font:700 14px sans-serif}
 button.add{background:var(--l);color:#fff;border-radius:99px;padding:8px 16px}
@@ -37,15 +40,25 @@ button.add{background:var(--l);color:#fff;border-radius:99px;padding:8px 16px}
 .ln small{display:block;font:12px sans-serif;color:var(--mut)}
 .tot{display:flex;justify-content:space-between;font:700 17px sans-serif;padding:12px 0}
 .sheet label{display:block;font:600 12px sans-serif;color:var(--mut);margin:6px 0 4px}
-.sheet input{width:100%;padding:11px;border:1px solid #ddd0ee;border-radius:12px;font:16px sans-serif}
+.sheet input,.sheet textarea{width:100%;padding:11px;border:1px solid #ddd0ee;border-radius:12px;font:16px sans-serif}
 .zap{display:block;text-align:center;margin-top:12px;background:#25d366;color:#fff;text-decoration:none;border-radius:99px;padding:14px;font:700 16px sans-serif}
 .sec{display:block;width:100%;margin-top:8px;background:none;border:0;color:var(--mut);font:14px sans-serif;padding:8px;cursor:pointer}
+.lb{position:fixed;inset:0;background:#000d;z-index:9;display:flex;align-items:center;justify-content:center}.lb[hidden]{display:none}.lb img{max-width:96vw;max-height:90vh;border-radius:12px}
+/* modo administradora */
+.adm{background:#fff6d6;border-bottom:1px solid #ecd98f;padding:10px 12px;font:14px sans-serif;position:sticky;top:0;z-index:4}
+.adm b{display:block;margin-bottom:6px}.adm .row{display:flex;gap:8px;flex-wrap:wrap}
+.adm button{border:0;border-radius:99px;padding:8px 14px;font:700 13px sans-serif;cursor:pointer;background:#fff;color:var(--l);border:1px solid var(--l)}
+.adm button.pri{background:var(--l);color:#fff}.adm button:disabled{opacity:.45}
+.ft{position:absolute;right:3px;bottom:3px;background:#fffd;border:0;border-radius:99px;font-size:15px;padding:3px 6px;cursor:pointer}
+.tag{display:inline-block;font:700 10px sans-serif;background:#fde3e3;color:#9b2c2c;border-radius:99px;padding:2px 8px;margin-left:6px}
+.msg{position:fixed;left:16px;right:16px;bottom:90px;background:#1f1535;color:#fff;padding:12px;border-radius:10px;text-align:center;z-index:12;font:14px sans-serif}
 </style>
 </head>
 <body>
-<header><small>UNIVERSO GM</small><h1>Catálogo de Semijoias</h1><p>154 modelos · Sorocaba, SP</p></header>
+<div id="admbar" class="adm" hidden></div>
+<header><small>UNIVERSO GM</small><h1>Catálogo de Semijoias</h1><p id="sub">Sorocaba, SP</p></header>
 <div class="top"><input id="busca" class="q" type="search" placeholder="Buscar peça (ex.: coração, argolinha)" autocomplete="off"><nav id="tipos"></nav></div>
-<main id="lista"></main>
+<main id="lista"><div class="empty">Carregando…</div></main>
 <div class="foot">Monte seu pedido e envie pelo WhatsApp. Peças sujeitas à disponibilidade.</div>
 <button class="bar" id="bar" hidden></button>
 <div class="ov" id="ov" hidden><div class="sheet">
@@ -56,43 +69,82 @@ button.add{background:var(--l);color:#fff;border-radius:99px;padding:8px 16px}
   <button class="sec" id="mais">Continuar escolhendo</button>
   <button class="sec" id="limpar">Esvaziar carrinho</button>
 </div></div>
+<div class="ov" id="ovest" hidden><div class="sheet">
+  <h2>Atualizar estoque</h2>
+  <div style="font:13px sans-serif;color:var(--mut)">No Minha Maleta, aba <b>Catálogo</b>, toque em <b>Copiar lista para o catálogo</b> e cole aqui. Peças que acabaram deixam de aparecer para as clientes; peças novas entram sozinhas.</div>
+  <label for="cola">Lista copiada do Minha Maleta</label><textarea id="cola" rows="5"></textarea>
+  <div id="resumo" style="font:14px sans-serif;margin-top:8px"></div>
+  <a class="zap" id="aplicar" style="background:var(--l);cursor:pointer">Conferir lista</a>
+  <button class="sec" id="fechaest">Cancelar</button>
+</div></div>
+<div class="lb" id="lb" hidden><img id="lbimg" alt=""></div>
 <script>
-// [codigo, nome, tipo, preco, qtd disponivel]
-const ITENS=[["1896744","Tornozeleira com Coração Vazado e Estrelinha","Tornozeleira",75.0,1],["1896742","Tornozeleira com Estrelinha Zircônia","Tornozeleira",65.0,1],["1886410","Tornozeleira com Coração e Rodinha Zircônias","Tornozeleira",65.0,1],["1888583","Tornozeleira com Coraçãozinho Pequeno Zircônia","Tornozeleira",52.0,1],["1896597","Pulseira Concha com Duas Zircônias","Pulseira",95.0,1],["1887736","Pulseira Quadrado Zircônia com Dois Corações","Pulseira",59.0,1],["1890765","Pulseira com Florzinha Zircônias","Pulseira",52.0,1],["1884964","Pulseira Trançada Fina","Pulseira",110.0,1],["1894909","Pulseira com Zircônia","Pulseira",58.0,1],["1892207","Pulseira Ovais","Pulseira",62.0,1],["1896586","Pulseira com Coração","Pulseira",69.0,1],["1893627","Pulseira com Dois Corações e Zircônia","Pulseira",79.0,1],["1887782","Pulseira Dupla com Coração Vazado Zircônias","Pulseira",69.0,1],["1892522","Pulseira com Cinco Olhos Gregos","Pulseira",69.0,1],["1895396","Pulseira com Elos Vazados e Zircônia","Pulseira",85.0,1],["1895317","Pulseira Losangos com Três Corações","Pulseira",120.0,1],["1890437","Pulseira com Coração Vazado e Zircônias","Pulseira",65.0,1],["1895326","Pulseira com Pentágono e Estrelinha","Pulseira",55.0,1],["1888658","Pulseira com Coração e Fé","Pulseira",62.0,1],["1893337","Pulseira com Gotas","Pulseira",79.0,1],["1887678","Colar Elinhos 60cm","Colar",49.0,2],["1875711","Colar Elinhos","Colar",32.0,1],["1896225","Choker com Ovais Vazados","Choker",110.0,1],["1884966","Choker Laminada com Elos","Choker",170.0,1],["1893821","Choker Virginia Pequeno Preto","Choker",95.0,1],["1896227","Choker com Triângulos e Zircônias","Choker",110.0,1],["1888489","Choker Virginia com Zircônias","Choker",110.0,1],["1891308","Choker com Zircônia e Argolas","Choker",62.0,1],["1891734","Tornozeleira com Borboletinha","Tornozeleira",98.0,1],["1885465","Tornozeleira com Borboletinha","Tornozeleira",79.0,1],["1892255","Tornozeleira Estrelinha Zircônia","Tornozeleira",92.0,1],["1887382","Tornozeleira com Três Gotas Zircônias","Tornozeleira",105.0,1],["1885527","Pulseira Coração Vazado com Zircônia","Pulseira",59.0,1],["1885951","Pulseira com Cruz e Nossa Senhora","Pulseira",95.0,1],["1879032","Pulseira Torcida com Zircônias","Pulseira",110.0,1],["1886211","Pulseira Bolinhas com Divino","Pulseira",72.0,1],["1892511","Pulseira Virginia","Pulseira",130.0,1],["1892535","Pulseira com Quatro Navetes Zircônias","Pulseira",145.0,1],["1889665","Pulseira com Estrela Zircônias","Pulseira",95.0,1],["1891480","Pulseira Dupla com Argola e Flor","Pulseira",118.0,1],["1887703","Pulseira Dupla com Coração Olho Grego","Pulseira",95.0,1],["1890423","Pulseira com Coração e Menina Zircônias","Pulseira",139.0,1],["1891492","Pulseira com Argolinha e Coração Zircônias","Pulseira",98.0,1],["1890043","Pulseira com Coração Vazado e Zircônias","Pulseira",98.0,1],["1894458","Pulseira com Gotinhas","Pulseira",65.0,1],["1896202","Choker com Estrelinha Zircônia","Choker",115.0,1],["1883044","Colar com Cadeado","Colar",95.0,1],["1889073","Choker com Ovais Zircônias","Choker",110.0,1],["1890546","Colar com Corações Vazados e Zircônias","Colar",130.0,1],["1893998","Colar com Retângulo Zircônias","Colar",150.0,1],["1891674","Anel Coraçãozinho com Infinitos","Anel",59.0,1],["1894005","Anel Trevinho com Zircônias","Anel",65.0,1],["1890839","Anel Aparador com Zircônias","Anel",68.0,1],["1896825","Anel Zircônias","Anel",62.0,1],["1893535","Anel Duplo com Navetes e Coraçãozinho","Anel",85.0,1],["1894020","Anel Duplo com Trevo","Anel",72.0,1],["1894014","Anel Meia Aliança com Navetes","Anel",69.0,1],["1894024","Anel com Dois Laços Zircônias","Anel",82.0,2],["1895423","Anel Aparador Duplo com Zircônias","Anel",79.0,1],["1895164","Anel Zig Zag Duplo com Zircônias","Anel",75.0,1],["1895004","Anel Duas Ondinhas com Duas Pedrinhas","Anel",59.0,1],["1895927","Anel Coração Vazado com Zircônias","Anel",69.0,1],["1895427","Anel Vazado com Três Zircônias","Anel",79.0,1],["1894998","Anel Redondo com Zircônias","Anel",80.0,1],["1894323","Anel Ovalzinhos com Zircônias","Anel",65.0,1],["1895885","Anel Quadrado com Zircônias","Anel",159.0,1],["1892395","Anel Orgânico com Zircônias","Anel",189.0,1],["1886793","Anel Losango Vazado Zircônias","Anel",79.0,1],["1884684","Anel Olho Grego Zircônias","Anel",85.0,1],["1882738","Anel Encontrado com Zircônias","Anel",69.0,1],["1887583","Anel Coração Vazado Pequeno","Anel",69.0,1],["1881261","Anel Menino","Anel",63.0,1],["1883048","Anel Coração Vazado","Anel",85.0,1],["1889516","Pingente Letra com Zircônias","Pingente",52.0,1],["1883099","Pingente Gotinha","Pingente",28.0,1],["1881614","Pingente São Bento com Zircônias","Pingente",62.0,1],["1889517","Pingente Letra com Zircônias","Pingente",42.0,2],["1888060","Pingente Menino(a) com Zircônias Colorido","Pingente",49.0,1],["1880042","Pingente Coração com Zircônias","Pingente",32.0,1],["1883094","Pingente Letra","Pingente",24.0,1],["1882263","Pingente Ponto de Luz Zircônia Maior","Pingente",35.0,1],["1883958","Anel Falange com Zircônia","Anel",38.0,3],["1883959","Anel Falange com Zircônia","Anel",25.0,1],["1885099","Anel Falange","Anel",35.0,2],["1883210","Brinco Argolinha Zircônias","Brinco",59.0,1],["1885886","Brinco Argolinha Média com Zircônias","Brinco",79.0,1],["1887929","Brinco Argolinha Pentágono","Brinco",28.0,1],["1884633","Brinco Argolinha Coração Zircônias","Brinco",59.0,1],["1893087","Brinco Argolinha Coração Média","Brinco",49.0,1],["1889909","Brinco Meia Argola com Zircônias","Brinco",69.0,1],["1883196","Brinco Argolinha Pequena Zircônias","Brinco",59.0,1],["1892044","Brinco Argolinha Vazadinha","Brinco",32.0,1],["1893074","Brinco Argolinha Média com Zircônias","Brinco",95.0,1],["1879502","Brinco Argolinha com Zircônias Pequena","Brinco",42.0,1],["1892111","Brinco Argolinha Vazadinha","Brinco",42.0,1],["1888778","Brinco Argolinha Grossinha Pequena Branc","Brinco",39.0,1],["1886585","Brinco Argolinha Pequena Larga","Brinco",39.0,1],["1886647","Brinco Argolinha Trançada Maior","Brinco",42.0,1],["1892052","Brinco Argolinha com Laçinho","Brinco",49.0,1],["1895152","Brinco Argolinha Coração Média","Brinco",52.0,1],["1894652","Brinco Gota Vazada com Trevo Zircônia","Brinco",75.0,1],["1894654","Brinco Corações","Brinco",68.0,1],["1891274","Brinco Oval Vazado com Zircônia","Brinco",49.0,1],["1889840","Brinco Zircônia com Correntes","Brinco",52.0,1],["1894647","Brinco Flor Vazada com Zircônias e Argola","Brinco",85.0,1],["1889895","Brinco Três Zircônias","Brinco",52.0,1],["1891279","Brinco Coração Vazado com Coração Zircônia","Brinco",55.0,1],["1894661","Brinco Duas Gotas Vazadas","Brinco",75.0,1],["1884989","Brinco Nossa Senhora Aparecida","Brinco",35.0,1],["1889844","Brinco Cinco Zircônias","Brinco",49.0,1],["1880308","Brinco Borboleta com Zircônias Coloridas","Brinco",46.0,1],["1886826","Brinco Gotinha Zircônias","Brinco",55.0,1],["1884591","Brinco Rosinha com Zircônias","Brinco",32.0,1],["1891142","Brinco Infinito com Zircônias","Brinco",52.0,1],["1885221","Brinco Infinito com Zircônias","Brinco",45.0,1],["1884609","Brinco Coraçãozinho Zircônias","Brinco",28.0,1],["1895301","Brinco Coraçãozinho com Zircônia","Brinco",28.0,1],["1892998","Brinco Infinito com Zircônias","Brinco",55.0,1],["1894270","Brinco Cruz com Zircônias","Brinco",55.0,1],["1886840","Brinco Conchinha","Brinco",18.0,1],["1890358","Brinco Coraçãozinho com Zircônias Tortinho","Brinco",49.0,1],["1891944","Brinco Virginia Pequeno","Brinco",38.0,1],["1889752","Brinco Redondo com Zircônias","Brinco",48.0,1],["1884669","Brinco Cruzinha Zircônias","Brinco",28.0,1],["1884565","Brinco Coração Grande","Brinco",63.0,1],["1885240","Brinco Meia Borboleta com Zircônias","Brinco",39.0,1],["1886135","Brinco Quadrado Zircônias","Brinco",69.0,1],["1885738","Brinco Ear Cuff Zircônias","Brinco",95.0,1],["1889133","Brinco Três Argolas com Corrente","Brinco",89.0,1],["1894615","Brinco Duas Gotas Vazadas","Brinco",59.0,1],["1894609","Brinco Ruelas com Zircônia","Brinco",110.0,1],["1887480","Brinco Gota Riscadinha Maior","Brinco",82.0,1],["1884123","Brinco Pedra Dois Quadrados","Brinco",69.0,1],["1888781","Brinco Argolinha","Brinco",38.0,1],["1889906","Brinco Argolinha com Coração Zircônias","Brinco",95.0,1],["1888773","Brinco Argolinha com Estrelinha","Brinco",35.0,1],["1885862","Brinco Argolinha Coração com Zircônias","Brinco",65.0,1],["1885232","Brinco Argolinha Pequena com Zircônias","Brinco",52.0,1],["1885854","Brinco Argolinha Pequena Larga","Brinco",42.0,1],["1884648","Brinco Argolinha Zircônias","Brinco",69.0,1],["1889902","Brinco Argolinha com Lacres e Zircônias","Brinco",69.0,1],["1879241","Brinco Argolinha J Colorida","Brinco",72.0,1],["1891141","Brinco Infinito com Zircônias","Brinco",62.0,1],["1889885","Brinco Solitário Zircônia","Brinco",25.0,1],["1892493","Brinco Dois Corações com Zircônias","Brinco",52.0,1],["1882271","Brinco Laçinho com Zircônias","Brinco",42.0,1],["1882289","Brinco Coração com Zircônias Coloridas","Brinco",59.0,2],["1889737","Brinco Coração Lado Zircônias","Brinco",69.0,1],["1892485","Brinco Coraçãozinho com Zircônia","Brinco",55.0,1],["1892471","Brinco Florzinha com Zircônia","Brinco",45.0,1],["1885682","Brinco Divino Pequeno Colorido","Brinco",52.0,1],["1882283","Brinco Chave com Zircônias","Brinco",36.0,1],["1889735","Brinco Coração com Zircônia","Brinco",45.0,1],["1882273","Brinco Redondo Pequeno com Pedras Colorid","Brinco",75.0,1]];
 const ZAP='5515988199116';
 const PL={Pulseira:'Pulseiras',Tornozeleira:'Tornozeleiras',Colar:'Colares',Choker:'Chokers',Anel:'Anéis',Brinco:'Brincos',Pingente:'Pingentes',Outros:'Outros'};
+const ABR={PUL:'Pulseira',TORN:'Tornozeleira',COR:'Colar',CHOKER:'Choker',AN:'Anel',BR:'Brinco',PING:'Pingente'};
+const FIX={TRIANGULOS:'TRIÂNGULOS',RETANGULO:'RETÂNGULO',ORGANICO:'ORGÂNICO',SOLITARIO:'SOLITÁRIO',MEDIA:'MÉDIA',PENTACONO:'PENTÁGONO',PENTAGONO:'PENTÁGONO'};
 const $=id=>document.getElementById(id);
 const brl=n=>'R$ '+n.toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const por=new Map(ITENS.map(i=>[i[0],i]));
+const ehCod=k=>/^\d+$/.test(k);
+const slug=k=>String(k).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'peca';
+
+// ---- dados: S = {itens:[[chave,nome,tipo,preco,qtd]], fotos:{chave:{p,v}}, atualizado}
+let S={itens:[],fotos:{}},por=new Map();
 let state={cart:{},nome:''},tipo='',busca='';
+let adm=false,art=null,locais=new Map(),novas=new Map(),apagar=new Set(),mudou=0;
+const disp=i=>i[4]>0;
 const qtdNo=c=>state.cart[c]||0;
-function salvar(){try{localStorage.setItem('ugm-cart',JSON.stringify(state))}catch{}}
-function mudar(c,delta){
-  const it=por.get(c);if(!it)return;
-  const q=Math.max(0,Math.min(it[4],qtdNo(c)+delta));
-  if(q)state.cart[c]=q;else delete state.cart[c];
-  salvar();atualizaCard(c);atualizaBarra();if(!$('ov').hidden)abrirCarrinho();
+function indexa(){por=new Map(S.itens.map(i=>[i[0],i]))}
+function salvarLocal(){try{localStorage.setItem('ugm-cart',JSON.stringify(state))}catch{}}
+function aviso(t){const d=document.createElement('div');d.className='msg';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}
+
+// ---- fotos
+function fotoUrl(k){
+  if(apagar.has(k))return null;
+  if(locais.has(k))return locais.get(k);
+  const f=S.fotos[k];return f?f.p+'?v='+f.v:null;
 }
+function htmlFoto(k){
+  const u=fotoUrl(k);
+  const img=u?'<img loading="lazy" src="'+esc(u)+'" alt="" data-z="'+esc(u)+'">':'💎';
+  const bt=adm?'<button class="ft" data-foto="'+esc(k)+'" aria-label="Foto">📷</button>':'';
+  return '<div class="foto">'+img+bt+'</div>';
+}
+
+// ---- lista
 function controle(c){
   const q=qtdNo(c),it=por.get(c);
   if(!q)return '<button class="add" data-a="1">Adicionar</button>';
   return '<div class="step"><button data-a="-1" aria-label="Tirar uma">−</button><span>'+q+'</span><button data-a="1" aria-label="Adicionar mais uma"'+(q>=it[4]?' disabled':'')+'>+</button></div>';
 }
-function atualizaCard(c){const e=document.querySelector('.card[data-c="'+c+'"] .ctl');if(e)e.innerHTML=controle(c)}
-function itensFiltrados(){
+function atualizaCard(c){const e=document.querySelector('.card[data-c="'+CSS.escape(c)+'"] .ctl');if(e)e.innerHTML=controle(c)}
+function filtrados(){
   const q=busca.trim().toLowerCase();
-  return ITENS.filter(i=>(!tipo||i[2]===tipo)&&(!q||i[1].toLowerCase().includes(q)||i[0].includes(q)));
+  return S.itens.filter(i=>(adm||disp(i))&&(!tipo||i[2]===tipo)&&(!q||i[1].toLowerCase().includes(q)||i[0].includes(q)));
 }
 function desenhaLista(){
-  const L=itensFiltrados();
-  $('lista').innerHTML=L.map(i=>'<div class="card" data-c="'+i[0]+'"><div class="info"><b>'+esc(i[1])+'</b><small>Cód. '+i[0]+'</small></div><div class="side"><span class="price">'+brl(i[3])+'</span><div class="ctl">'+controle(i[0])+'</div></div></div>').join('')||'<div class="empty">Nenhuma peça encontrada.</div>';
+  const L=filtrados();
+  $('lista').innerHTML=L.map(i=>'<div class="card'+(disp(i)?'':' off')+'" data-c="'+esc(i[0])+'">'+htmlFoto(i[0])+'<div class="info"><b>'+esc(i[1])+(disp(i)?'':'<span class="tag">ESGOTADA</span>')+'</b><small>'+(ehCod(i[0])?'Cód. '+esc(i[0]):'')+'</small></div><div class="side"><span class="price">'+brl(i[3])+'</span><div class="ctl">'+(disp(i)?controle(i[0]):'')+'</div></div></div>').join('')||'<div class="empty">Nenhuma peça encontrada.</div>';
 }
 function desenhaTipos(){
-  const ts=[...new Set(ITENS.map(i=>i[2]))];
-  $('tipos').innerHTML=['',...ts].map(t=>'<button data-t="'+t+'" class="'+(tipo===t?'on':'')+'">'+(t?PL[t]||t:'Todas')+'</button>').join('');
+  const ts=[...new Set(S.itens.filter(i=>adm||disp(i)).map(i=>i[2]))];
+  if(tipo&&!ts.includes(tipo))tipo='';
+  $('tipos').innerHTML=['',...ts].map(t=>'<button data-t="'+esc(t)+'" class="'+(tipo===t?'on':'')+'">'+(t?PL[t]||t:'Todas')+'</button>').join('');
 }
-const linhas=()=>Object.keys(state.cart).filter(c=>por.has(c)).map(c=>({it:por.get(c),q:state.cart[c]}));
+function desenhaTudo(){
+  $('sub').textContent=S.itens.filter(disp).length+' modelos · Sorocaba, SP';
+  desenhaTipos();desenhaLista();atualizaBarra();
+}
+
+// ---- carrinho
+function mudar(c,delta){
+  const it=por.get(c);if(!it)return;
+  const q=Math.max(0,Math.min(it[4],qtdNo(c)+delta));
+  if(q)state.cart[c]=q;else delete state.cart[c];
+  salvarLocal();atualizaCard(c);atualizaBarra();if(!$('ov').hidden)abrirCarrinho();
+}
+const linhas=()=>Object.keys(state.cart).filter(c=>por.has(c)&&disp(por.get(c))).map(c=>({it:por.get(c),q:Math.min(state.cart[c],por.get(c)[4])}));
 function totais(){return linhas().reduce((a,l)=>({n:a.n+l.q,v:a.v+l.q*l.it[3]}),{n:0,v:0})}
 function atualizaBarra(){
   const t=totais(),b=$('bar');
@@ -102,34 +154,141 @@ function atualizaBarra(){
 function mensagem(){
   const L=linhas(),t=totais(),nome=state.nome.trim();
   return 'Oi! Quero fazer este pedido do catálogo Universo GM:\n\n'
-   +L.map(l=>'• '+l.q+'x '+l.it[1]+' (cód. '+l.it[0]+') — '+brl(l.q*l.it[3])).join('\n')
+   +L.map(l=>'• '+l.q+'x '+l.it[1]+(ehCod(l.it[0])?' (cód. '+l.it[0]+')':'')+' — '+brl(l.q*l.it[3])).join('\n')
    +'\n\nTotal: '+brl(t.v)+' ('+t.n+(t.n===1?' peça':' peças')+')'+(nome?'\nNome: '+nome:'');
 }
 function abrirCarrinho(){
   const L=linhas(),t=totais();
   if(!L.length){$('ov').hidden=true;return}
-  $('linhas').innerHTML=L.map(l=>'<div class="ln" data-c="'+l.it[0]+'"><div><b>'+esc(l.it[1])+'</b><small>Cód. '+l.it[0]+' · '+brl(l.it[3])+'</small></div><div class="step"><button data-a="-1" aria-label="Tirar uma">−</button><span>'+l.q+'</span><button data-a="1" aria-label="Adicionar mais uma"'+(l.q>=l.it[4]?' disabled':'')+'>+</button></div></div>').join('');
+  $('linhas').innerHTML=L.map(l=>'<div class="ln" data-c="'+esc(l.it[0])+'"><div><b>'+esc(l.it[1])+'</b><small>'+(ehCod(l.it[0])?'Cód. '+esc(l.it[0])+' · ':'')+brl(l.it[3])+'</small></div><div class="step"><button data-a="-1" aria-label="Tirar uma">−</button><span>'+l.q+'</span><button data-a="1" aria-label="Adicionar mais uma"'+(l.q>=l.it[4]?' disabled':'')+'>+</button></div></div>').join('');
   $('total').textContent=brl(t.v);
   $('nome').value=state.nome;
   $('zap').href='https://wa.me/'+ZAP+'?text='+encodeURIComponent(mensagem());
   $('ov').hidden=false;
 }
+
+// ---- modo administradora (abrir o link com #admin no final)
+function desenhaAdm(){
+  const b=$('admbar');b.hidden=!adm;if(!adm)return;
+  b.innerHTML='<b>Modo administradora</b><div class="row"><button id="bEst">Atualizar estoque</button><button class="pri" id="bPub"'+(mudou?'':' disabled')+'>Publicar alterações'+(mudou?' ('+mudou+')':'')+'</button><button id="bSair">Sair</button></div>'
+   +'<div style="margin-top:6px;font-size:12px;color:#6b5f78">Toque em 📷 numa peça para colocar foto. As alterações só aparecem para as clientes depois de <b>Publicar</b>.</div>';
+  $('bEst').onclick=()=>{$('resumo').textContent='';$('cola').value='';pend=null;$('aplicar').textContent='Conferir lista';$('ovest').hidden=false};
+  $('bPub').onclick=publicar;
+  $('bSair').onclick=()=>{if(mudou&&!confirm('Há alterações não publicadas. Sair mesmo assim?'))return;location.hash='';location.reload()};
+}
+async function reduzir(file){
+  const bm=await createImageBitmap(file),k=Math.min(1,700/Math.max(bm.width,bm.height));
+  const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
+  c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
+  return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('img')),'image/jpeg',0.8));
+}
+function escolherFoto(k){
+  const inp=document.createElement('input');inp.type='file';inp.accept='image/*';
+  inp.onchange=async()=>{
+    const f=inp.files[0];if(!f)return;
+    try{
+      const blob=await reduzir(f);
+      novas.set(k,{blob});apagar.delete(k);
+      if(locais.has(k))URL.revokeObjectURL(locais.get(k));
+      locais.set(k,URL.createObjectURL(blob));
+      mudou=novas.size+apagar.size;desenhaAdm();desenhaLista();
+    }catch{aviso('Não consegui usar essa foto. Tente outra.')}
+  };
+  inp.click();
+}
+let pend=null;
+function lerLista(txt){
+  const arr=JSON.parse(txt);
+  if(!Array.isArray(arr))throw new Error('formato');
+  const lista=new Map();
+  for(const r of arr){
+    if(!Array.isArray(r)||r.length<4)throw new Error('formato');
+    const k=String(r[0]||r[1]).trim();lista.set(k,{nome:String(r[1]),preco:+r[2]||0,qtd:Math.max(0,parseInt(r[3])||0)});
+  }
+  let disponiveis=0,esgotadas=0,novasN=0;
+  for(const [k,v] of lista){if(v.qtd>0)disponiveis++;else esgotadas++;if(!por.has(k))novasN++}
+  const sumiu=S.itens.filter(i=>disp(i)&&!lista.has(i[0])).length;
+  return {lista,disponiveis,esgotadas,novasN,sumiu};
+}
+function bonito(n){
+  let s=n.trim().toUpperCase().replace(/BRANC[OA]\d*/g,' ').replace(/C\//g,' com ').replace(/\//g,' ').replace(/VASAD/g,'VAZAD').replace(/ZIRCONIA/g,'ZIRCÔNIA').replace(/CORACAO/g,'CORAÇÃO').replace(/TRES /g,'TRÊS ').replace(/OLHO GREGOS/g,'OLHOS GREGOS').replace(/\bNSRA\b/g,'NOSSA SENHORA').replace(/\bC\b/g,'com');
+  const w=s.split(/\s+/).filter(Boolean),t=ABR[w[0]],pq=['com','e','de','do','da'];
+  const out=(t?w.slice(1):w).map(x=>{const l=(FIX[x]||x).toLowerCase();return pq.includes(l)?l:l.charAt(0).toUpperCase()+l.slice(1)});
+  return {nome:[t||'',...out].join(' ').trim(),tipo:t||'Outros'};
+}
+function aplicarLista(r){
+  const feitos=new Set();
+  for(const i of S.itens){
+    const v=r.lista.get(i[0]);feitos.add(i[0]);
+    if(v){i[4]=v.qtd;i[3]=v.preco}else i[4]=0;
+  }
+  for(const [k,v] of r.lista){if(feitos.has(k))continue;const b=bonito(v.nome);S.itens.push([k,b.nome,b.tipo,v.preco,v.qtd])}
+  indexa();mudou=Math.max(1,novas.size+apagar.size+1);
+  for(const c of Object.keys(state.cart))if(!por.has(c)||!disp(por.get(c)))delete state.cart[c];
+  desenhaAdm();desenhaTudo();
+}
+async function publicar(){
+  if(!art)return aviso('Salvar não está disponível aqui. Abra o link pelo seu login.');
+  const t=Date.now(),novo=JSON.parse(JSON.stringify(S)),files={};
+  novo.atualizado=t;novo.fotos=novo.fotos||{};
+  for(const [k,{blob}] of novas){const p='fotos/'+slug(k)+'.jpg';files[p]=blob;novo.fotos[k]={p,v:t}}
+  for(const k of apagar){const f=S.fotos[k];if(f&&!novas.has(k))files[f.p]=null;delete novo.fotos[k]}
+  files['dados.json']={content:JSON.stringify(novo),contentType:'application/json'};
+  $('bPub').disabled=true;$('bPub').textContent='Publicando…';
+  try{
+    await art.publish(files);
+    S=novo;indexa();novas.clear();apagar.clear();mudou=0;
+    aviso('Publicado! Quem abrir o link já vê as mudanças.');
+  }catch(e){
+    const c=e&&e.code;
+    aviso(c==='conflict'?'Outra versão foi publicada. Recarregando…':c==='not_writer'||c==='not_granted'?'Você precisa estar logada na conta dona do catálogo.':c==='capability_disabled'?'Salvar por aqui não está disponível neste link.':'Não consegui publicar. Tente de novo.');
+  }
+  desenhaAdm();
+}
+
+// ---- eventos
 document.addEventListener('click',e=>{
+  const z=e.target.closest('img[data-z]');
+  if(z){$('lbimg').src=z.dataset.z;$('lb').hidden=false;return}
+  const f=e.target.closest('button[data-foto]');
+  if(f){const k=f.dataset.foto;
+    if(fotoUrl(k)&&confirm('Trocar a foto? (Cancelar = remover a foto)'))escolherFoto(k);
+    else if(fotoUrl(k)){apagar.add(k);novas.delete(k);mudou=novas.size+apagar.size;desenhaAdm();desenhaLista()}
+    else escolherFoto(k);
+    return}
   const b=e.target.closest('button[data-a]');
-  if(b){const c=b.closest('[data-c]').dataset.c;mudar(c,+b.dataset.a);return}
+  if(b){mudar(b.closest('[data-c]').dataset.c,+b.dataset.a);return}
   const t=e.target.closest('button[data-t]');
   if(t){tipo=t.dataset.t;desenhaTipos();desenhaLista()}
 });
+$('lb').onclick=()=>{$('lb').hidden=true};
 $('busca').addEventListener('input',e=>{busca=e.target.value;desenhaLista()});
 $('bar').onclick=abrirCarrinho;
 $('mais').onclick=()=>{$('ov').hidden=true};
 $('ov').addEventListener('click',e=>{if(e.target===$('ov'))$('ov').hidden=true});
-$('limpar').onclick=()=>{state.cart={};salvar();$('ov').hidden=true;desenhaLista();atualizaBarra()};
-$('nome').addEventListener('input',e=>{state.nome=e.target.value;salvar();$('zap').href='https://wa.me/'+ZAP+'?text='+encodeURIComponent(mensagem())});
-function iniciar(d){
+$('limpar').onclick=()=>{state.cart={};salvarLocal();$('ov').hidden=true;desenhaLista();atualizaBarra()};
+$('nome').addEventListener('input',e=>{state.nome=e.target.value;salvarLocal();$('zap').href='https://wa.me/'+ZAP+'?text='+encodeURIComponent(mensagem())});
+$('fechaest').onclick=()=>{$('ovest').hidden=true};
+$('aplicar').onclick=()=>{
+  try{
+    if(!pend){pend=lerLista($('cola').value);
+      $('resumo').textContent=pend.disponiveis+' disponíveis · '+pend.esgotadas+' esgotadas · '+pend.novasN+' novas'+(pend.sumiu?' · '+pend.sumiu+' que não estão na lista vão sumir':'')+'. Toque de novo para aplicar.';
+      $('aplicar').textContent='Aplicar no catálogo';return}
+    aplicarLista(pend);pend=null;$('ovest').hidden=true;aviso('Lista aplicada. Toque em Publicar alterações.');
+  }catch{pend=null;$('resumo').textContent='Não entendi essa lista. Copie de novo no Minha Maleta.'}
+};
+$('cola').addEventListener('input',()=>{pend=null;$('aplicar').textContent='Conferir lista'});
+
+// ---- início
+async function iniciar(d){
   try{const s=d&&d.cart?d:JSON.parse(localStorage.getItem('ugm-cart')||'null');if(s&&s.cart)state={cart:s.cart,nome:s.nome||''}}catch{}
-  for(const c of Object.keys(state.cart))if(!por.has(c))delete state.cart[c];
-  desenhaTipos();desenhaLista();atualizaBarra();
+  try{const r=await fetch('dados.json',{cache:'no-cache'});S=await r.json();S.fotos=S.fotos||{}}
+  catch{$('lista').innerHTML='<div class="empty">Não consegui carregar o catálogo. Tente de novo em instantes.</div>';return}
+  indexa();
+  for(const c of Object.keys(state.cart))if(!por.has(c)||!disp(por.get(c)))delete state.cart[c];
+  adm=location.hash==='#admin';
+  if(adm){try{art=await claude.use('artifact')}catch{}}
+  desenhaAdm();desenhaTudo();
 }
 window.claude?.hot?.snapshot(()=>state);
 window.claude?.hot?.ready?window.claude.hot.ready(iniciar):iniciar(window.claude?.hot?.data??{});
