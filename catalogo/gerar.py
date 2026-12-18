@@ -23,7 +23,7 @@ for p in ps:
 <h3>{html.escape(nome)}</h3><p>{html.escape(p['description'])}</p><b>{brl(p['price'])}</b><a class="zap" href="{zap('Oi! Quero esta peça do catálogo: '+nome+' ('+brl(p['price'])+')')}" target="_blank" rel="noopener">Quero esta</a></div>''')
 btn = lambda a,v,t,on='': f'<button data-{a}="{v}" class="{on}">{t}</button>'
 page = f'''<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Catálogo de Semijoias | GM Beauty</title><style>
+<title>Catálogo de Semijoias | Universo GM</title><style>
 :root{{--l:#7b4fb8;--lc:#efe7fa;--t:#2a2133}}*{{box-sizing:border-box}}
 body{{margin:0;font-family:Georgia,'Times New Roman',serif;color:var(--t);background:#fff}}
 header{{text-align:center;padding:42px 16px 20px;background:linear-gradient(#f6f0fd,#fff)}}
@@ -45,7 +45,7 @@ footer{{text-align:center;padding:30px 16px 50px;font:14px sans-serif;color:#6b5
 .hide{{display:none!important}}
 @media print{{nav,.fab,a.zap{{display:none}}main{{grid-template-columns:repeat(3,1fr)}}.card{{box-shadow:none!important}}header{{padding-top:0}}}}
 </style></head><body>
-<header><small>GM BEAUTY · UNIVERSO GM</small><h1>Catálogo de Semijoias</h1><p>{len(ps)} peças · Sorocaba, SP · embalagem para presente</p></header>
+<header><small>UNIVERSO GM</small><h1>Catálogo de Semijoias</h1><p>{len(ps)} peças · Sorocaba, SP · embalagem para presente</p></header>
 <nav id="f">{btn('tipo','','Todas','on')}{''.join(btn('tipo',t+'','Colares' if t=='Colar' else t+'s') for t in tipos)}<i></i>{btn('cor','','Todas as cores','on')}{btn('cor','Prata','Prata')}{btn('cor','Dourada','Dourada')}</nav>
 <main>{''.join(cards)}</main>
 <a class="fab" href="{zap('Oi! Vi o catálogo de semijoias e quero tirar uma dúvida.')}" target="_blank" rel="noopener">Falar no WhatsApp</a>
