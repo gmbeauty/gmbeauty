@@ -5,14 +5,19 @@ juntar as listas 'products' em produtos.json e rodar: python3 gerar.py"""
 import json, html, re, pathlib
 d = pathlib.Path(__file__).parent
 ps = json.load(open(d/'produtos.json', encoding='utf8'))
+# so pulseiras, colares (correntes) e chokers; tornozeleiras ficam de fora
+ps = [p for p in ps if p['name'].split()[0] != 'Tornozeleira']
+# alguns itens foram cadastrados em reais (ex.: 59) em vez de centavos (5900)
+for p in ps:
+    if p['price'] < 1000: p['price'] *= 100
 LOJA = 'https://jim.com/a/gmbeauty_sp'
-def tipo(n): return n.split()[0]
+def tipo(n): return {'Corrente':'Colar'}.get(n.split()[0], n.split()[0])
 def cor(p): return 'Dourada' if 'dourad' in (p['name']+p['description']).lower() else 'Prata'
 def brl(c): return f"R$ {c/100:,.2f}".replace(',', 'X').replace('.', ',').replace('X', '.')
 tipos = sorted({tipo(p['name']) for p in ps})
 cards = []
 for p in ps:
-    nome = re.sub(r'\s*Semijoia\s*', ' ', p['name']).replace(' Dourada','').strip()
+    nome = re.sub(r'\s*Semijoia\s*', ' ', p['name']).replace('Corrente ','Colar ',1).replace(' Dourada','').strip()
     esgot = '' if p['in_stock'] else '<span class="tag esg">Esgotado</span>'
     cards.append(f'''<a class="card" href="{LOJA}?product={p['id']}" data-tipo="{tipo(p['name'])}" data-cor="{cor(p)}">
 <div class="foto"><img loading="lazy" src="{html.escape(p['image_url'])}" alt="{html.escape(p['name'])}" referrerpolicy="no-referrer"><span class="tag">{cor(p)}</span>{esgot}</div>
@@ -40,7 +45,7 @@ footer{{text-align:center;padding:30px 16px 50px;font:14px sans-serif;color:#6b5
 @media print{{nav{{display:none}}main{{grid-template-columns:repeat(3,1fr)}}.card{{box-shadow:none!important}}header{{padding-top:0}}}}
 </style></head><body>
 <header><small>GM BEAUTY · UNIVERSO GM</small><h1>Catálogo de Semijoias</h1><p>{len(ps)} peças · Sorocaba, SP · embalagem para presente</p></header>
-<nav id="f">{btn('tipo','','Todas','on')}{''.join(btn('tipo',t+'','%ss' % t) for t in tipos)}<i></i>{btn('cor','','Todas as cores','on')}{btn('cor','Prata','Prata')}{btn('cor','Dourada','Dourada')}</nav>
+<nav id="f">{btn('tipo','','Todas','on')}{''.join(btn('tipo',t+'','Colares' if t=='Colar' else t+'s') for t in tipos)}<i></i>{btn('cor','','Todas as cores','on')}{btn('cor','Prata','Prata')}{btn('cor','Dourada','Dourada')}</nav>
 <main>{''.join(cards)}</main>
 <footer>Para comprar, toque na peça ou acesse <a href="{LOJA}">{LOJA.replace('https://','')}</a><br>Preços e disponibilidade podem mudar.</footer>
 <script>
