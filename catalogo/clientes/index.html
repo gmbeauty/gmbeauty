@@ -168,11 +168,12 @@ function abrirCarrinho(){
 }
 
 // ---- modo administradora (abrir o link com #admin no final)
+function abrirEstoque(){$('resumo').textContent='';$('cola').value='';pend=null;$('aplicar').textContent='Conferir lista';$('ovest').hidden=false;$('cola').focus()}
 function desenhaAdm(){
   const b=$('admbar');b.hidden=!adm;if(!adm)return;
   b.innerHTML='<b>Modo administradora</b><div class="row"><button id="bEst">Atualizar estoque</button><button class="pri" id="bPub"'+(mudou?'':' disabled')+'>Publicar alterações'+(mudou?' ('+mudou+')':'')+'</button><button id="bSair">Sair</button></div>'
    +'<div style="margin-top:6px;font-size:12px;color:#6b5f78">Toque em 📷 numa peça para colocar foto. As alterações só aparecem para as clientes depois de <b>Publicar</b>.</div>';
-  $('bEst').onclick=()=>{$('resumo').textContent='';$('cola').value='';pend=null;$('aplicar').textContent='Conferir lista';$('ovest').hidden=false};
+  $('bEst').onclick=abrirEstoque;
   $('bPub').onclick=publicar;
   $('bSair').onclick=()=>{if(mudou&&!confirm('Há alterações não publicadas. Sair mesmo assim?'))return;location.hash='';location.reload()};
 }
@@ -286,9 +287,10 @@ async function iniciar(d){
   catch{$('lista').innerHTML='<div class="empty">Não consegui carregar o catálogo. Tente de novo em instantes.</div>';return}
   indexa();
   for(const c of Object.keys(state.cart))if(!por.has(c)||!disp(por.get(c)))delete state.cart[c];
-  adm=location.hash==='#admin';
+  adm=/^#admin/.test(location.hash);
   if(adm){try{art=await claude.use('artifact')}catch{}}
   desenhaAdm();desenhaTudo();
+  if(adm&&location.hash==='#adminestoque')abrirEstoque();
 }
 window.claude?.hot?.snapshot(()=>state);
 window.claude?.hot?.ready?window.claude.hot.ready(iniciar):iniciar(window.claude?.hot?.data??{});
