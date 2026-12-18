@@ -5,8 +5,6 @@ juntar as listas 'products' em produtos.json e rodar: python3 gerar.py"""
 import json, html, re, pathlib
 d = pathlib.Path(__file__).parent
 ps = json.load(open(d/'produtos.json', encoding='utf8'))
-# so pulseiras, colares (correntes) e chokers; tornozeleiras ficam de fora
-ps = [p for p in ps if p['name'].split()[0] != 'Tornozeleira']
 # alguns itens foram cadastrados em reais (ex.: 59) em vez de centavos (5900)
 for p in ps:
     if p['price'] < 1000: p['price'] *= 100
