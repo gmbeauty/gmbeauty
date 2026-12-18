@@ -20,7 +20,7 @@ for p in ps:
     esgot = '' if p['in_stock'] else '<span class="tag esg">Esgotado</span>'
     cards.append(f'''<div class="card" data-tipo="{tipo(p['name'])}" data-cor="{cor(p)}">
 <div class="foto"><img loading="lazy" src="{html.escape(p['image_url'])}" alt="{html.escape(p['name'])}" referrerpolicy="no-referrer"><span class="tag">{cor(p)}</span>{esgot}</div>
-<h3>{html.escape(nome)}</h3><p>{html.escape(p['description'])}</p><b>{brl(p['price'])}</b><a class="zap" href="{zap('Oi! Quero a '+nome+' ('+brl(p['price'])+') do catálogo.')}" target="_blank" rel="noopener">Quero esta</a></div>''')
+<h3>{html.escape(nome)}</h3><p>{html.escape(p['description'])}</p><b>{brl(p['price'])}</b><a class="zap" href="{zap('Oi! Quero esta peça do catálogo: '+nome+' ('+brl(p['price'])+')')}" target="_blank" rel="noopener">Quero esta</a></div>''')
 btn = lambda a,v,t,on='': f'<button data-{a}="{v}" class="{on}">{t}</button>'
 page = f'''<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Catálogo de Semijoias | GM Beauty</title><style>
