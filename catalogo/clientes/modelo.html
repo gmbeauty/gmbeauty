@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Catálogo de Semijoias | Universo GM</title>
+<meta name="claude:search" content="Catálogo de semijoias com pulseiras, tornozeleiras, chokers, colares, anéis, brincos e pingentes, com preço de cada peça. A cliente busca, filtra por tipo, adiciona peças ao carrinho e envia o pedido inteiro pelo WhatsApp. Visual lilás e branco, pensado para celular, estilo vitrine de joalheria.">
+<style>
+:root{--l:#7b4fb8;--lc:#efe7fa;--ink:#2a2133;--mut:#6b5f78;--line:#ece6f1}
+*{box-sizing:border-box}
+body{margin:0;font-family:Georgia,'Times New Roman',serif;color:var(--ink);background:#fff;padding-bottom:84px}
+header{text-align:center;padding:34px 16px 14px;background:linear-gradient(#f6f0fd,#fff)}
+header small{letter-spacing:.3em;color:var(--l);font:600 12px sans-serif}
+h1{margin:6px 0;font-size:clamp(26px,6vw,40px);font-weight:400}
+header p{margin:0;font:14px sans-serif;color:var(--mut)}
+.top{position:sticky;top:0;background:#fffe;backdrop-filter:blur(6px);z-index:2;padding:8px 12px 6px;border-bottom:1px solid var(--line)}
+.q{display:block;margin:0 auto 8px;width:min(100%,460px);padding:10px 16px;border:1px solid #ddd0ee;border-radius:99px;font:16px sans-serif}
+nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;justify-content:safe center}
+nav button{flex:none;border:1px solid var(--l);background:#fff;color:var(--l);border-radius:99px;padding:7px 14px;font:14px sans-serif;cursor:pointer}
+nav button.on{background:var(--l);color:#fff}
+main{max-width:760px;margin:auto;padding:12px}
+.card{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.info{min-width:0}.info b{display:block;font-size:16px;font-weight:600}.info small{font:12px sans-serif;color:var(--mut)}
+.side{text-align:right;flex:none}.price{display:block;color:var(--l);font:700 17px sans-serif;margin-bottom:6px}
+button.add,.step button{border:0;cursor:pointer;font:700 14px sans-serif}
+button.add{background:var(--l);color:#fff;border-radius:99px;padding:8px 16px}
+.step{display:inline-flex;align-items:center;gap:10px;background:var(--lc);border-radius:99px;padding:3px}
+.step button{width:30px;height:30px;border-radius:50%;background:#fff;color:var(--l)}.step button:disabled{opacity:.35}.step span{font:700 15px sans-serif;min-width:16px;text-align:center}
+.empty{text-align:center;color:var(--mut);font:15px sans-serif;padding:30px}
+.foot{text-align:center;font:12px sans-serif;color:var(--mut);padding:10px 16px 20px}
+.bar{position:fixed;left:12px;right:12px;bottom:12px;background:var(--l);color:#fff;border:0;border-radius:16px;padding:14px 18px;font:700 15px sans-serif;display:flex;justify-content:space-between;box-shadow:0 8px 24px #4b1c7155;cursor:pointer;z-index:3}
+.bar[hidden]{display:none}
+.ov{position:fixed;inset:0;background:#0006;z-index:5;display:flex;align-items:flex-end;justify-content:center}.ov[hidden]{display:none}
+.sheet{background:#fff;width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px}
+.sheet h2{margin:0 0 8px;font-weight:400;font-size:24px}
+.ln{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ln small{display:block;font:12px sans-serif;color:var(--mut)}
+.tot{display:flex;justify-content:space-between;font:700 17px sans-serif;padding:12px 0}
+.sheet label{display:block;font:600 12px sans-serif;color:var(--mut);margin:6px 0 4px}
+.sheet input{width:100%;padding:11px;border:1px solid #ddd0ee;border-radius:12px;font:16px sans-serif}
+.zap{display:block;text-align:center;margin-top:12px;background:#25d366;color:#fff;text-decoration:none;border-radius:99px;padding:14px;font:700 16px sans-serif}
+.sec{display:block;width:100%;margin-top:8px;background:none;border:0;color:var(--mut);font:14px sans-serif;padding:8px;cursor:pointer}
+</style>
+</head>
+<body>
+<header><small>UNIVERSO GM</small><h1>Catálogo de Semijoias</h1><p>__N__ modelos · Sorocaba, SP</p></header>
+<div class="top"><input id="busca" class="q" type="search" placeholder="Buscar peça (ex.: coração, argolinha)" autocomplete="off"><nav id="tipos"></nav></div>
+<main id="lista"></main>
+<div class="foot">Monte seu pedido e envie pelo WhatsApp. Peças sujeitas à disponibilidade.</div>
+<button class="bar" id="bar" hidden></button>
+<div class="ov" id="ov" hidden><div class="sheet">
+  <h2>Seu pedido</h2><div id="linhas"></div>
+  <div class="tot"><span>Total</span><span id="total"></span></div>
+  <label for="nome">Seu nome (opcional)</label><input id="nome" autocomplete="name" placeholder="Como posso te chamar?">
+  <a class="zap" id="zap" target="_blank" rel="noopener">Enviar pedido no WhatsApp</a>
+  <button class="sec" id="mais">Continuar escolhendo</button>
+  <button class="sec" id="limpar">Esvaziar carrinho</button>
+</div></div>
+<script>
+// [codigo, nome, tipo, preco, qtd disponivel]
+const ITENS=/*ITENS*/[];
+const ZAP='5515988199116';
+const PL={Pulseira:'Pulseiras',Tornozeleira:'Tornozeleiras',Colar:'Colares',Choker:'Chokers',Anel:'Anéis',Brinco:'Brincos',Pingente:'Pingentes',Outros:'Outros'};
+const $=id=>document.getElementById(id);
+const brl=n=>'R$ '+n.toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const por=new Map(ITENS.map(i=>[i[0],i]));
+let state={cart:{},nome:''},tipo='',busca='';
+const qtdNo=c=>state.cart[c]||0;
+function salvar(){try{localStorage.setItem('ugm-cart',JSON.stringify(state))}catch{}}
+function mudar(c,delta){
+  const it=por.get(c);if(!it)return;
+  const q=Math.max(0,Math.min(it[4],qtdNo(c)+delta));
+  if(q)state.cart[c]=q;else delete state.cart[c];
+  salvar();atualizaCard(c);atualizaBarra();if(!$('ov').hidden)abrirCarrinho();
+}
+function controle(c){
+  const q=qtdNo(c),it=por.get(c);
+  if(!q)return '<button class="add" data-a="1">Adicionar</button>';
+  return '<div class="step"><button data-a="-1" aria-label="Tirar uma">−</button><span>'+q+'</span><button data-a="1" aria-label="Adicionar mais uma"'+(q>=it[4]?' disabled':'')+'>+</button></div>';
+}
+function atualizaCard(c){const e=document.querySelector('.card[data-c="'+c+'"] .ctl');if(e)e.innerHTML=controle(c)}
+function itensFiltrados(){
+  const q=busca.trim().toLowerCase();
+  return ITENS.filter(i=>(!tipo||i[2]===tipo)&&(!q||i[1].toLowerCase().includes(q)||i[0].includes(q)));
+}
+function desenhaLista(){
+  const L=itensFiltrados();
+  $('lista').innerHTML=L.map(i=>'<div class="card" data-c="'+i[0]+'"><div class="info"><b>'+esc(i[1])+'</b><small>Cód. '+i[0]+'</small></div><div class="side"><span class="price">'+brl(i[3])+'</span><div class="ctl">'+controle(i[0])+'</div></div></div>').join('')||'<div class="empty">Nenhuma peça encontrada.</div>';
+}
+function desenhaTipos(){
+  const ts=[...new Set(ITENS.map(i=>i[2]))];
+  $('tipos').innerHTML=['',...ts].map(t=>'<button data-t="'+t+'" class="'+(tipo===t?'on':'')+'">'+(t?PL[t]||t:'Todas')+'</button>').join('');
+}
+const linhas=()=>Object.keys(state.cart).filter(c=>por.has(c)).map(c=>({it:por.get(c),q:state.cart[c]}));
+function totais(){return linhas().reduce((a,l)=>({n:a.n+l.q,v:a.v+l.q*l.it[3]}),{n:0,v:0})}
+function atualizaBarra(){
+  const t=totais(),b=$('bar');
+  b.hidden=!t.n;
+  b.innerHTML='<span>🛍 Meu pedido · '+t.n+(t.n===1?' peça':' peças')+'</span><span>'+brl(t.v)+' ›</span>';
+}
+function mensagem(){
+  const L=linhas(),t=totais(),nome=state.nome.trim();
+  return 'Oi! Quero fazer este pedido do catálogo Universo GM:\n\n'
+   +L.map(l=>'• '+l.q+'x '+l.it[1]+' (cód. '+l.it[0]+') — '+brl(l.q*l.it[3])).join('\n')
+   +'\n\nTotal: '+brl(t.v)+' ('+t.n+(t.n===1?' peça':' peças')+')'+(nome?'\nNome: '+nome:'');
+}
+function abrirCarrinho(){
+  const L=linhas(),t=totais();
+  if(!L.length){$('ov').hidden=true;return}
+  $('linhas').innerHTML=L.map(l=>'<div class="ln" data-c="'+l.it[0]+'"><div><b>'+esc(l.it[1])+'</b><small>Cód. '+l.it[0]+' · '+brl(l.it[3])+'</small></div><div class="step"><button data-a="-1" aria-label="Tirar uma">−</button><span>'+l.q+'</span><button data-a="1" aria-label="Adicionar mais uma"'+(l.q>=l.it[4]?' disabled':'')+'>+</button></div></div>').join('');
+  $('total').textContent=brl(t.v);
+  $('nome').value=state.nome;
+  $('zap').href='https://wa.me/'+ZAP+'?text='+encodeURIComponent(mensagem());
+  $('ov').hidden=false;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');
+  if(b){const c=b.closest('[data-c]').dataset.c;mudar(c,+b.dataset.a);return}
+  const t=e.target.closest('button[data-t]');
+  if(t){tipo=t.dataset.t;desenhaTipos();desenhaLista()}
+});
+$('busca').addEventListener('input',e=>{busca=e.target.value;desenhaLista()});
+$('bar').onclick=abrirCarrinho;
+$('mais').onclick=()=>{$('ov').hidden=true};
+$('ov').addEventListener('click',e=>{if(e.target===$('ov'))$('ov').hidden=true});
+$('limpar').onclick=()=>{state.cart={};salvar();$('ov').hidden=true;desenhaLista();atualizaBarra()};
+$('nome').addEventListener('input',e=>{state.nome=e.target.value;salvar();$('zap').href='https://wa.me/'+ZAP+'?text='+encodeURIComponent(mensagem())});
+function iniciar(d){
+  try{const s=d&&d.cart?d:JSON.parse(localStorage.getItem('ugm-cart')||'null');if(s&&s.cart)state={cart:s.cart,nome:s.nome||''}}catch{}
+  for(const c of Object.keys(state.cart))if(!por.has(c))delete state.cart[c];
+  desenhaTipos();desenhaLista();atualizaBarra();
+}
+window.claude?.hot?.snapshot(()=>state);
+window.claude?.hot?.ready?window.claude.hot.ready(iniciar):iniciar(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
