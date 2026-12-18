@@ -17,9 +17,9 @@ cards = []
 for p in ps:
     nome = re.sub(r'\s*Semijoia\s*', ' ', p['name']).replace('Corrente ','Colar ',1).replace(' Dourada','').strip()
     esgot = '' if p['in_stock'] else '<span class="tag esg">Esgotado</span>'
-    cards.append(f'''<a class="card" href="{LOJA}?product={p['id']}" data-tipo="{tipo(p['name'])}" data-cor="{cor(p)}">
+    cards.append(f'''<div class="card" data-tipo="{tipo(p['name'])}" data-cor="{cor(p)}">
 <div class="foto"><img loading="lazy" src="{html.escape(p['image_url'])}" alt="{html.escape(p['name'])}" referrerpolicy="no-referrer"><span class="tag">{cor(p)}</span>{esgot}</div>
-<h3>{html.escape(nome)}</h3><p>{html.escape(p['description'])}</p><b>{brl(p['price'])}</b></a>''')
+<h3>{html.escape(nome)}</h3><p>{html.escape(p['description'])}</p><b>{brl(p['price'])}</b></div>''')
 btn = lambda a,v,t,on='': f'<button data-{a}="{v}" class="{on}">{t}</button>'
 page = f'''<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Catálogo de Semijoias | GM Beauty</title><style>
@@ -45,7 +45,7 @@ footer{{text-align:center;padding:30px 16px 50px;font:14px sans-serif;color:#6b5
 <header><small>GM BEAUTY · UNIVERSO GM</small><h1>Catálogo de Semijoias</h1><p>{len(ps)} peças · Sorocaba, SP · embalagem para presente</p></header>
 <nav id="f">{btn('tipo','','Todas','on')}{''.join(btn('tipo',t+'','Colares' if t=='Colar' else t+'s') for t in tipos)}<i></i>{btn('cor','','Todas as cores','on')}{btn('cor','Prata','Prata')}{btn('cor','Dourada','Dourada')}</nav>
 <main>{''.join(cards)}</main>
-<footer>Para comprar, toque na peça ou acesse <a href="{LOJA}">{LOJA.replace('https://','')}</a><br>Preços e disponibilidade podem mudar.</footer>
+<footer>Preços e disponibilidade podem mudar.</footer>
 <script>
 const s={{tipo:'',cor:''}};
 document.querySelectorAll('#f button').forEach(b=>b.onclick=()=>{{
